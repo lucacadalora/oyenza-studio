@@ -69,9 +69,6 @@ fn main() {
             match Socket::connect(&host, port, tls, "/transcribe-websocket", &keys[stream - 1]) {
                 Ok(s) => {
                     connects.push(c0.elapsed().as_millis());
-                    if s.text(&live::start_message()).is_err() { continue }
-                    let failed = again.chunks(live::RATE / 5).any(|c| s.binary(&bytes(c)).is_err());
-                    if failed { again = l.again(); continue }
                     asked_end = false;
                     last_msg = Instant::now();
                     let (r, out, me) = (s.clone(), tx.clone(), stream);
@@ -82,6 +79,9 @@ fn main() {
                             Err(e) => { let _ = out.send(In::Dead(me, e)); return }
                         }
                     });
+                    // Read first, then speak: a refusal may come before the first send ends.
+                    let sent = s.text(&live::start_message()).and_then(|()| again.chunks(live::RATE / 5).try_for_each(|c| s.binary(&bytes(c))));
+                    if let Err(e) = sent { eprintln!("stream {stream}: {e}") }
                     sock = Some(s);
                 }
                 Err(e) => {
@@ -127,7 +127,21 @@ fn main() {
         if dead.is_none() && last_msg.elapsed() > QUIET { dead = Some(format!("quiet for {} s", QUIET.as_secs())) }
         if let Some(e) = dead {
             eprintln!("stream {stream} dropped at {:.1} s: {e}", t0.elapsed().as_secs_f64());
+            // Its last word may still be on the way: why it closed.
+            let until = Instant::now() + Duration::from_millis(300);
+            let mut why = None;
+            while why.is_none() {
+                match rx.recv_timeout(until.saturating_duration_since(Instant::now())) {
+                    Ok(In::Audio(p)) => l.heard(&p),
+                    Ok(In::AudioEnd) => ended = true,
+                    Ok(In::Message(me, m)) if me == stream => if let Got::Error { code, kind } = l.take(&m) { why = Some(format!("refused {code} {kind}")) },
+                    Ok(In::Dead(me, _)) if me == stream => break,
+                    Ok(_) => {}
+                    Err(_) => break,
+                }
+            }
             if let Some(s) = sock.take() { s.close() }
+            if let Some(w) = why { break w }
             again = l.again();
         }
     };

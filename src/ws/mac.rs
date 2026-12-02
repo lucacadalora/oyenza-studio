@@ -4,12 +4,13 @@ use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::AnyThread;
 use objc2_foundation::{NSData, NSError, NSMutableURLRequest, NSString, NSURLSession, NSURLSessionConfiguration, NSURLSessionWebSocketCloseCode, NSURLSessionWebSocketMessage, NSURLSessionWebSocketTask, NSURL};
-use std::sync::mpsc;
+use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
 
 #[derive(Clone)]
 pub struct Socket {
     task: Retained<NSURLSessionWebSocketTask>,
+    failed: Arc<Mutex<Option<String>>>,
 }
 
 impl Socket {
@@ -21,20 +22,24 @@ impl Socket {
         let session = NSURLSession::sessionWithConfiguration(&NSURLSessionConfiguration::ephemeralSessionConfiguration());
         let task = session.webSocketTaskWithRequest(&req);
         task.resume();
-        Ok(Socket { task })
+        Ok(Socket { task, failed: Arc::default() })
     }
 
+    /// Handed to macOS, which sends in order. It never waits: when the other
+    /// side closes at once, the completion may never be called. A failure
+    /// shows on the next send.
     fn send(&self, m: &NSURLSessionWebSocketMessage) -> Result<(), String> {
-        let (tx, rx) = mpsc::channel();
+        if let Some(e) = self.failed.lock().unwrap().clone() {
+            return Err(e);
+        }
+        let failed = self.failed.clone();
         let done = RcBlock::new(move |e: *mut NSError| {
-            let _ = tx.send(unsafe { e.as_ref() }.map(|e| e.localizedDescription().to_string()));
+            if let Some(e) = unsafe { e.as_ref() } {
+                *failed.lock().unwrap() = Some(e.localizedDescription().to_string());
+            }
         });
         unsafe { self.task.sendMessage_completionHandler(m, &done) };
-        match rx.recv_timeout(Duration::from_secs(8)) {
-            Ok(None) => Ok(()),
-            Ok(Some(e)) => Err(e),
-            Err(_) => Err("send timed out".into()),
-        }
+        Ok(())
     }
 
     pub fn binary(&self, b: &[u8]) -> Result<(), String> {
