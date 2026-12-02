@@ -1,0 +1,29 @@
+name: live-proof
+on:
+  push:
+    branches: [studio-live-proof]
+permissions:
+  contents: read
+jobs:
+  proof:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15, macos-26, xcode-27]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install aiohttp==3.11.11
+      - name: System
+        shell: bash
+        run: (sw_vers 2>/dev/null || cmd //c ver); rustc --version
+      - run: cargo test --release
+      - run: cargo build --release
+      - name: Trial
+        shell: bash
+        run: python tests/run.py target/release/studio-notes-live-proof$([ "$RUNNER_OS" = Windows ] && echo .exe)
