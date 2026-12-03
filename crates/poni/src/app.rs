@@ -4610,6 +4610,10 @@ impl App {
                 pinfo!("notes: the kept recording was thrown away");
             }
             NotesCmd::Done => self.st.notes.reset(),
+            NotesCmd::Live(on) => {
+                self.st.settings.notes_live = on;
+                self.save_settings();
+            }
             NotesCmd::Open => {
                 if let Some(last) = &self.st.notes.last {
                     crate::shell::open(&last.file);
@@ -4692,6 +4696,11 @@ impl App {
     fn notes_send(&mut self, live: Option<services::notes_live::LiveWords>) {
         let Some(take) = self.notes_take.clone() else { return };
         self.st.notes.stopped(take.parts.len() as u32, take.secs);
+        // Heard live: nothing to send but the words, so Oyen is writing already
+        // (if the words turn out not to be whole, the parts going up show instead).
+        if live.is_some() {
+            self.st.notes.reply(poni_core::notes::Reply::Writing, self.st.now);
+        }
         let job = services::notes::Job { take, started: self.notes_started, lang: poni_core::notes::Lang::Auto, api: self.notes_api.clone(), out: crate::paths::notes_dir(), live };
         services::notes::send(job, &self.sink);
     }
