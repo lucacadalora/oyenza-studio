@@ -68,6 +68,15 @@ jobs:
       - name: Unit tests (the island around a notch, the renders)
         run: cargo test -p poni --release --target aarch64-apple-darwin -- notch::tests render::tests
 
+      # Meeting notes' live words (services/notes_live.rs) over URLSession's
+      # WebSocket, against a stand-in on 127.0.0.1 that plays the Oyenza
+      # server and Soniox: a clean line, one that dies, one that goes quiet,
+      # refusals, and the hand-over with words or with the audio. No key and
+      # no real service here.
+      - name: Live words against the stand-in
+        timeout-minutes: 10
+        run: cargo test -p poni --release --target aarch64-apple-darwin -- services::notes_live::tests
+
       # Every island state with sample data, Classic, Oyen, Glass (a
       # smoked stand-in for macOS's glass), Pill and Diorama (Pill with a
       # picture in its resting pill, drawn through a day), without and with
@@ -283,6 +292,51 @@ jobs:
         if: always()
         with:
           name: mac-smoke-tahoe
+          path: |
+            smoke/*.png
+            smoke/report.json
+            smoke/stdout.txt
+            smoke/home/poni.log
+
+  # The latest macOS (27, Xcode 27's runner): the same DMG's smoke run, and
+  # Meeting notes' live words against the stand-in, built and run there.
+  macos27:
+    name: Smoke-run and live words on macOS 27
+    needs: mac
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/download-artifact@v4
+        with:
+          name: oyenza-studio-mac-dmg
+          path: dmg
+      - uses: actions/download-artifact@v4
+        with:
+          name: mediaremote-test-client
+          path: build/mediaremote
+      - name: Live words against the stand-in
+        timeout-minutes: 20
+        run: |
+          sw_vers
+          cargo test -p poni --release --target aarch64-apple-darwin -- services::notes_live::tests
+      - name: Smoke run (the real window, with screenshots)
+        env:
+          MEDIAREMOTE_TEST_CLIENT: build/mediaremote/MediaRemoteAdapterTestClient
+        run: |
+          chmod +x "$MEDIAREMOTE_TEST_CLIENT"
+          hdiutil attach dmg/*.dmg -nobrowse -readonly -mountpoint /tmp/poni-dmg
+          mkdir -p dist
+          cp -R "/tmp/poni-dmg/Oyenza Studio.app" dist/
+          hdiutil detach /tmp/poni-dmg
+          bash tools/mac-smoke.sh "dist/Oyenza Studio.app/Contents/MacOS/poni"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-smoke-macos27
           path: |
             smoke/*.png
             smoke/report.json

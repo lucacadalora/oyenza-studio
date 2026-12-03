@@ -521,6 +521,8 @@ pub struct App {
     ielts_held: bool,
     /// The Notes page's meeting while it is recorded (only then).
     notes_rec: Option<services::notes::Recording>,
+    /// Its live words (Studio Pro, the person's switch), only then.
+    notes_live: Option<services::notes_live::LiveWords>,
     /// The meeting's audio once stopped, kept until its notes are saved (or
     /// it is thrown away), for Try again.
     notes_take: Option<services::notes::Take>,
@@ -690,6 +692,7 @@ impl App {
             ielts_shown: false,
             ielts_held: false,
             notes_rec: None,
+            notes_live: None,
             notes_take: None,
             notes_started: Default::default(),
             stocks: None,

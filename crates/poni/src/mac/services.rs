@@ -21,6 +21,9 @@ pub mod capture;
 mod cf;
 #[path = "services/clipboard.rs"]
 pub mod clipboard;
+// Live words' line (URLSession's WebSocket), for Meeting notes.
+#[path = "services/ws.rs"]
+pub mod ws;
 #[path = "services/fullscreen.rs"]
 pub mod fullscreen;
 #[path = "services/http.rs"]
@@ -58,6 +61,9 @@ pub mod ielts;
 // And Meeting notes' recording and handing over (its sources: capture.rs).
 #[path = "../services/notes.rs"]
 pub mod notes;
+// And its live words (their line: ws.rs above).
+#[path = "../services/notes_live.rs"]
+pub mod notes_live;
 #[cfg(test)]
 #[path = "../services/downloader_live.rs"]
 mod downloader_live;

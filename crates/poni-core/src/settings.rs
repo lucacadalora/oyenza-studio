@@ -143,6 +143,10 @@ pub struct Settings {
     pub notifications: crate::notifications::NotificationSettings,
     /// How Oyen talks on the IELTS page (Sopan, Gaul or Ngegas, the default).
     pub ielts_spice: Spice,
+    /// Meeting notes' live words (Studio Pro): the meeting's sound also goes
+    /// to Soniox while it is recorded, and the words show as people talk.
+    /// Off until the person turns it on (`poni_core::notes_live`).
+    pub notes_live: bool,
 }
 
 /// What the AI tab shows and whether it gives heads-up notices.
@@ -295,6 +299,7 @@ impl Default for Settings {
             record: RecordSettings::default(),
             notifications: crate::notifications::NotificationSettings::default(),
             ielts_spice: Spice::default(),
+            notes_live: false,
         }
     }
 }

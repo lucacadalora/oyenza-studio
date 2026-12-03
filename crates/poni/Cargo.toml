@@ -82,6 +82,8 @@ features = [
     "Win32_NetworkManagement_Ndis",
     "Win32_NetworkManagement_NetManagement",
     "Win32_Networking_WinSock",
+    # Live words' line in Meeting notes (services/ws.rs): WinHTTP's WebSocket, part of Windows.
+    "Win32_Networking_WinHttp",
     "Win32_Security",
     "Win32_Security_Authorization",
     "Win32_Security_Cryptography",

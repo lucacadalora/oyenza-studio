@@ -23,6 +23,7 @@ pub mod lyrics;
 pub mod media;
 pub mod mic;
 pub mod notes;
+pub mod notes_live;
 pub mod oyenza;
 pub mod pairdrop;
 pub mod phonedrop;
@@ -41,6 +42,7 @@ pub mod sysstats;
 pub mod update;
 pub mod usage;
 pub mod voice;
+pub mod ws;
 
 use crate::commands::{MediaCmd, OyenzaCmd, UsageCmd};
 use crate::events::EventSink;
