@@ -890,9 +890,10 @@ fn seed_ielts(st: &mut AppState, scene: Scene, now: f64) {
     st.ielts = Coach::sample(shows, now);
 }
 
-/// The Notes page's scenes in made-up states (nothing records: the levels
-/// hold still, and the time sits half a second into its second so the
-/// picture doesn't catch it turning); every other scene: no meeting.
+/// The Notes page's scenes in made-up states (nothing records and no live
+/// line is opened: the levels and the words hold still, and the time sits
+/// half a second into its second so the picture doesn't catch it turning);
+/// every other scene: no meeting, Live words switched off.
 fn seed_notes(st: &mut AppState, scene: Scene, now: f64) {
     use poni_core::notes::{Phase, Reply, Taker};
     st.notes = Taker::default();
@@ -902,12 +903,23 @@ fn seed_notes(st: &mut AppState, scene: Scene, now: f64) {
     if st.oyenza.link != crate::state::OyenzaLink::Off {
         st.oyenza.pro = Some(matches!(scene.page(), Some(PageKind::Notes | PageKind::Ielts)) && scene != Scene::NotesPro);
     }
+    // Live words: the person's switch, on in its own scenes only.
+    st.settings.notes_live = matches!(scene, Scene::NotesLive | Scene::NotesLiveAgain | Scene::NotesLiveSwitch);
     match scene {
-        Scene::Page(PageKind::Notes) => st.notes.last = Some(sample_notes()),
+        Scene::Page(PageKind::Notes) | Scene::NotesLiveSwitch => st.notes.last = Some(sample_notes()),
         Scene::NotesListening | Scene::NotesActivity => {
             let secs = if scene == Scene::NotesListening { 42.5 } else { 754.5 };
             st.notes.started(now - secs, true, true);
             (st.notes.mic, st.notes.pc) = (0.32, 0.55);
+        }
+        Scene::NotesLive | Scene::NotesLiveAgain => {
+            use poni_core::notes_live::State as LiveState;
+            st.notes.started(now - 187.5, true, true);
+            (st.notes.mic, st.notes.pc) = (0.32, 0.55);
+            // After `started`, which clears them: the words on, or their
+            // line down with the words kept. No line is opened.
+            st.notes.live = Some(if scene == Scene::NotesLive { LiveState::On } else { LiveState::Again });
+            st.notes.words = live_words();
         }
         Scene::NotesWriting => {
             st.notes.stopped(4, 1834.0);
@@ -919,6 +931,20 @@ fn seed_notes(st: &mut AppState, scene: Scene, now: f64) {
             st.ui.notes_saved_at = f64::NEG_INFINITY;
         }
         _ => {}
+    }
+}
+
+/// A made-up meeting's live words, as on the Mac (`mac/render.rs`): three
+/// turns about a launch, in Indonesian and English, and the words that may
+/// still change (grey) at the end of the last. No names.
+fn live_words() -> poni_core::notes_live::Shown {
+    poni_core::notes_live::Shown {
+        turns: vec![
+            "Jadi rilisnya hari Jumat, ya? Harganya tetap 49 ribu.".into(),
+            "Oke. I'll send the deck to the team by Thursday.".into(),
+            "Satu lagi, soal halaman harga,".into(),
+        ],
+        grey: "kita perlu cek".into(),
     }
 }
 
@@ -1264,6 +1290,13 @@ enum Scene {
     NotesActivity,
     /// Meeting notes signed in without Studio Pro: the Pro card.
     NotesPro,
+    /// Meeting notes with Live words: Oyen listening, 3:07 in, the words
+    /// under the bars (three turns, the last words still grey).
+    NotesLive,
+    /// ...with the line down: reconnecting, the words kept.
+    NotesLiveAgain,
+    /// Meeting notes before a meeting, the person's Live words switch on.
+    NotesLiveSwitch,
     /// The Add-ons page signed out where the Downloader is offered, its
     /// tools in place from before: the Downloader and Notifications stay
     /// off, each saying "Sign in with your Oyenza account".
@@ -1387,7 +1420,7 @@ const SAMPLE_SCRIPT: &str = "Hi everyone, this one takes two minutes. Today I'll
 Drop any file on the island and it waits on the Shelf. Press the phone button, scan the code, and the file is on your phone. \
 No cable, no account, nothing to install on the phone.\n\nThat's it. Thanks for watching.";
 
-const SCENES: [Scene; 144] = [
+const SCENES: [Scene; 147] = [
     Scene::IdleClock,
     Scene::IdleEyes,
     Scene::Media,
@@ -1582,6 +1615,12 @@ const SCENES: [Scene; 144] = [
     Scene::CaffeineAdd,
     Scene::CaffeineEmpty,
     Scene::CaffeineLate,
+    // Meeting notes' live words, all made up (`seed_notes`, nothing records
+    // and no line is opened): the words while Oyen listens, the same while
+    // the line reconnects, and the page before a meeting with the switch on.
+    Scene::NotesLive,
+    Scene::NotesLiveAgain,
+    Scene::NotesLiveSwitch,
 ];
 
 impl Scene {
@@ -1699,6 +1738,9 @@ impl Scene {
             Scene::NotesReady => "page-notes-ready".into(),
             Scene::NotesActivity => "notes-activity".into(),
             Scene::NotesPro => "page-notes-pro".into(),
+            Scene::NotesLive => "page-notes-live".into(),
+            Scene::NotesLiveAgain => "page-notes-live-again".into(),
+            Scene::NotesLiveSwitch => "page-notes-live-switch".into(),
             Scene::AddonsPro => "page-addons-pro".into(),
             Scene::AddonsAbout => "page-addons-about".into(),
             Scene::PrayerMuhammadiyah => "page-prayer-muhammadiyah".into(),
@@ -1755,7 +1797,9 @@ impl Scene {
             Scene::IeltsSignedOut | Scene::IeltsTalking | Scene::IeltsRecording | Scene::IeltsCueCard | Scene::IeltsResult | Scene::IeltsMicDenied => {
                 Some(PageKind::Ielts)
             }
-            Scene::NotesListening | Scene::NotesWriting | Scene::NotesReady | Scene::NotesPro => Some(PageKind::Notes),
+            Scene::NotesListening | Scene::NotesWriting | Scene::NotesReady | Scene::NotesPro | Scene::NotesLive | Scene::NotesLiveAgain | Scene::NotesLiveSwitch => {
+                Some(PageKind::Notes)
+            }
             Scene::IslandOpenAtEdge => Some(PageKind::Media),
             Scene::CaffeineKinds | Scene::CaffeineAdd | Scene::CaffeineEmpty | Scene::CaffeineLate => Some(PageKind::Caffeine),
             _ => None,
@@ -1850,6 +1894,9 @@ impl Scene {
                 | Scene::NotesWriting
                 | Scene::NotesReady
                 | Scene::NotesPro
+                | Scene::NotesLive
+                | Scene::NotesLiveAgain
+                | Scene::NotesLiveSwitch
         )
     }
 
@@ -2532,6 +2579,8 @@ impl NotesRun {
             }
         }
         crate::pinfo!("selftest: notes turn against 127.0.0.1:{port}");
+        // The recording alone is handed over: no live words, whatever the last scene showed.
+        app.st.settings.notes_live = false;
         app.selftest_notes_begin(format!("http://127.0.0.1:{port}"), NOTES_KEY.into(), crate::services::notes::Take { dir, parts, secs: 3.0 });
         run
     }
