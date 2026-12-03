@@ -26,6 +26,8 @@ pub mod lrc;
 pub mod lrclib;
 pub mod mediaremote;
 pub mod notes;
+pub mod notes_ask;
+pub mod notes_library;
 pub mod notes_live;
 pub mod notifications;
 pub mod nowplaying;

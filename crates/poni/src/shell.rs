@@ -441,3 +441,22 @@ mod tests {
         assert_eq!(for_log(&long).chars().count(), LOG_CHARS + 1);
     }
 }
+
+/// Move a file to the Recycle Bin, where it can be put back (the Notes
+/// page's list). No dialog; false when Windows didn't take it.
+pub fn trash(path: &str) -> bool {
+    use windows::Win32::UI::Shell::{SHFileOperationW, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOERRORUI, FOF_SILENT, FO_DELETE, SHFILEOPSTRUCTW};
+    if !matches!(classify(path), Ok(Target::Path)) || std::fs::metadata(path).is_err() {
+        crate::pwarn!("bin refused: {}", for_log(path));
+        return false;
+    }
+    // The list of names ends with two NULs.
+    let from: Vec<u16> = path.encode_utf16().chain([0, 0]).collect();
+    let mut op = SHFILEOPSTRUCTW { wFunc: FO_DELETE, pFrom: windows::core::PCWSTR(from.as_ptr()), fFlags: (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT).0 as u16, ..Default::default() };
+    let r = unsafe { SHFileOperationW(&mut op) };
+    let ok = r == 0 && !op.fAnyOperationsAborted.as_bool();
+    if !ok {
+        crate::pwarn!("bin failed ({r}): {}", for_log(path));
+    }
+    ok
+}

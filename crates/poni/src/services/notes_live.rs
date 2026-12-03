@@ -23,6 +23,7 @@
 use crate::services::http::{Client, Method, MtaGuard};
 use crate::services::ws::Socket;
 use poni_core::notes::{self, Lang};
+use poni_core::notes_ask::{self as asking, Ask};
 use poni_core::notes_live::{self as live, Got, Heard, Live, Off, Shown, State};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{sync_channel, Receiver, RecvTimeoutError, SyncSender, TrySendError};
@@ -44,11 +45,16 @@ const BACKOFF_S: [u64; 4] = [0, 1, 3, 6];
 /// How long the worker sleeps between looks when nothing comes (a quiet
 /// line, the end's deadline).
 const TICK: Duration = Duration::from_millis(250);
+/// How long a question waits for its answer (the writer reads the whole
+/// meeting so far: a few seconds, more for a long one).
+const ASK_TIMEOUT: Duration = Duration::from_secs(60);
 
 enum In {
     Audio(Vec<i16>),
     End,
     Abandon,
+    /// A question about the meeting so far (empty: catch me up).
+    Ask(String),
     /// From line `n`: the meeting's id on the Oyenza server (the first line).
     Meeting(u32, String),
     Opened(u32, Socket, u32, String),
@@ -78,6 +84,12 @@ struct Board {
     state: State,
     shown: Shown,
     changes: u64,
+    /// The question asked last and where it stands. `ask_n` counts the
+    /// questions (and the answers closed): an answer that comes after a
+    /// newer one, or after its own was closed, is dropped.
+    ask: Ask,
+    ask_n: u64,
+    ask_changes: u64,
 }
 
 /// The sound's way in, for the recording thread.
@@ -106,6 +118,7 @@ pub struct LiveWords {
     abandon: Arc<AtomicBool>,
     board: Arc<Mutex<Board>>,
     seen: u64,
+    ask_seen: u64,
     thread: Option<JoinHandle<Option<Heard>>>,
 }
 
@@ -118,7 +131,7 @@ impl LiveWords {
         let w = Worker { setup, rx, tx: tx.clone(), skipped: skipped.clone(), abandon: abandon.clone(), board: board.clone(), live: Live::default(), id: None, line: 1, sock: None };
         let thread = std::thread::Builder::new().name("studio-notes-live".into()).spawn(move || w.run());
         match thread {
-            Ok(t) => Some(LiveWords { tx, skipped, abandon, board, seen: 0, thread: Some(t) }),
+            Ok(t) => Some(LiveWords { tx, skipped, abandon, board, seen: 0, ask_seen: 0, thread: Some(t) }),
             Err(_) => {
                 crate::pwarn!("notes: no thread for live words");
                 None
@@ -137,6 +150,27 @@ impl LiveWords {
         (b.changes != self.seen).then(|| {
             self.seen = b.changes;
             (b.state, b.shown.clone())
+        })
+    }
+
+    /// Ask Oyen about the meeting so far (nothing: catch me up). The answer
+    /// comes through `asked`. False when live words are over for this meeting.
+    pub fn ask(&self, question: &str) -> bool {
+        self.tx.try_send(In::Ask(asking::tidy(question))).is_ok()
+    }
+
+    /// Back to the words: an answer still on its way is dropped.
+    pub fn ask_close(&self) {
+        let mut b = self.board.lock().unwrap_or_else(|p| p.into_inner());
+        (b.ask, b.ask_n, b.ask_changes) = (Ask::None, b.ask_n + 1, b.ask_changes + 1);
+    }
+
+    /// Where the question stands, when that changed since the last look.
+    pub fn asked(&mut self) -> Option<Ask> {
+        let b = self.board.lock().unwrap_or_else(|p| p.into_inner());
+        (b.ask_changes != self.ask_seen).then(|| {
+            self.ask_seen = b.ask_changes;
+            b.ask.clone()
         })
     }
 
@@ -234,6 +268,7 @@ impl Worker {
                     }
                 }
                 Ok(In::Abandon) => break None,
+                Ok(In::Ask(q)) => self.ask(q),
                 // The same meeting whichever line started it.
                 Ok(In::Meeting(_, id)) => self.id = Some(id),
                 Ok(In::Opened(n, sock, max_secs, model)) if n == self.line => {
@@ -406,6 +441,61 @@ impl Worker {
         });
         if spawned.is_err() {
             let _ = self.tx.try_send(In::Dead(self.line, "no thread".into(), None));
+        }
+    }
+
+    /// A question about the meeting so far, on a thread of its own
+    /// (`studio-notes-ask`, for the one call): the final words up to now
+    /// go to the Oyenza server with it, and the answer lands on the board.
+    /// The line and the recording are never held up.
+    fn ask(&self, question: String) {
+        let lines = self.live.lines();
+        let secs = self.live.heard_ms() as f64 / 1000.0;
+        let id = self.id.clone().filter(|_| !lines.is_empty());
+        let n = {
+            let mut b = self.board.lock().unwrap_or_else(|p| p.into_inner());
+            b.ask = match id {
+                Some(_) => Ask::Waiting { question: question.clone() },
+                None => Ask::Failed { question: question.clone(), why: asking::Problem::NoWords },
+            };
+            (b.ask_n, b.ask_changes) = (b.ask_n + 1, b.ask_changes + 1);
+            b.ask_n
+        };
+        let Some(id) = id else { return };
+        let (setup, board, q) = (self.setup.clone(), self.board.clone(), question.clone());
+        let land = move |board: &Mutex<Board>, got: Result<Vec<String>, asking::Problem>| {
+            let mut b = board.lock().unwrap_or_else(|p| p.into_inner());
+            if b.ask_n == n {
+                b.ask = match got {
+                    Ok(lines) => Ask::Answer { question: question.clone(), lines, at: secs },
+                    Err(why) => Ask::Failed { question: question.clone(), why },
+                };
+                b.ask_changes += 1;
+            }
+        };
+        let (board2, land2) = (board.clone(), land.clone());
+        let spawned = std::thread::Builder::new().name("studio-notes-ask".into()).spawn(move || {
+            let _com = MtaGuard::new();
+            let got = (|| {
+                let client = Client::uncached(crate::services::notes::USER_AGENT).map_err(|_| asking::Problem::Failed)?;
+                let token = crate::services::notes::oyenza_key(&setup.api).ok_or(asking::Problem::NotOffered)?;
+                let auth = format!("Bearer {token}");
+                let base = setup.api.as_ref().map_or(notes::BASE.to_string(), |a| a.0.clone());
+                match client.send(Method::Post, &asking::ask_url(&base, &id), &[("Authorization", auth.as_str())], Some(&asking::ask_body(&q, secs, &lines)), ASK_TIMEOUT) {
+                    Ok(r) if (200..300).contains(&r.status) => asking::parse_answer(&r.body).ok_or(asking::Problem::Failed),
+                    Ok(r) => Err(asking::problem(r.status, &r.body)),
+                    Err(_) => Err(asking::Problem::Offline),
+                }
+            })();
+            // Lengths only: what was asked and answered is the person's.
+            crate::pinfo!("notes: asked about {:.0} s of meeting ({})", secs, match &got {
+                Ok(l) => format!("{} line(s) back", l.len()),
+                Err(p) => format!("{p:?}"),
+            });
+            land(&board, got);
+        });
+        if spawned.is_err() {
+            land2(&board2, Err(asking::Problem::Failed));
         }
     }
 

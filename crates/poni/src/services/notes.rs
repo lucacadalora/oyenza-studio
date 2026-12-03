@@ -663,3 +663,54 @@ impl Sender<'_> {
         Ok(Saved { notes: n, file: path.to_string_lossy().into_owned(), started: self.job.started })
     }
 }
+
+// ---------------------------------------------------------------- the notes saved so far
+
+/// The meetings in the notes folder, newest first, for the page's list
+/// (`poni_core::notes_library`). Read when the list opens or changes, never
+/// at rest: each file's first lines only (its title and its length).
+pub fn library(dir: &Path) -> Vec<poni_core::notes_library::Entry> {
+    use poni_core::notes_library as lib;
+    use std::io::Read;
+    let mut names: Vec<String> = std::fs::read_dir(dir).into_iter().flatten().flatten().filter_map(|f| f.file_name().into_string().ok()).filter(|n| lib::parse_name(n).is_some()).collect();
+    names.sort_by(|a, b| b.cmp(a));
+    names.truncate(lib::MAX_ENTRIES);
+    names
+        .iter()
+        .filter_map(|name| {
+            let path = dir.join(name);
+            let mut head = Vec::with_capacity(lib::HEAD_BYTES);
+            let _ = std::fs::File::open(&path).ok()?.take(lib::HEAD_BYTES as u64).read_to_end(&mut head);
+            lib::entry(&path.to_string_lossy(), name, &String::from_utf8_lossy(&head))
+        })
+        .collect()
+}
+
+/// A saved meeting's notes for the clipboard: without the transcript.
+pub fn library_copy(e: &poni_core::notes_library::Entry) -> Option<String> {
+    std::fs::read_to_string(&e.file).ok().map(|t| poni_core::notes_library::without_transcript(&t))
+}
+
+/// A new title for a saved meeting: in its file and in its name (the date
+/// stays; a name already taken gets " (2)"). False when it couldn't be done.
+pub fn library_rename(e: &poni_core::notes_library::Entry, title: &str) -> bool {
+    use poni_core::notes_library as lib;
+    let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
+    let from = Path::new(&e.file);
+    let (Some(dir), false) = (from.parent(), title.is_empty()) else { return false };
+    let Ok(text) = std::fs::read_to_string(from) else { return false };
+    let name = lib::renamed(e, &title);
+    let mut to = dir.join(&name);
+    for i in 2..100 {
+        if to == from || !to.exists() {
+            break;
+        }
+        to = dir.join(name.replace(".md", &format!(" ({i}).md")));
+    }
+    if to != from && std::fs::rename(from, &to).is_err() {
+        return false;
+    }
+    let ok = std::fs::write(&to, lib::retitled(&text, &title)).is_ok();
+    crate::pinfo!("notes: a saved meeting was given a new title ({})", if ok { "done" } else { "the file kept its old first line" });
+    ok
+}
