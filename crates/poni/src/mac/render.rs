@@ -958,7 +958,7 @@ fn health_on(st: &mut AppState) {
 fn live_words() -> poni_core::notes_live::Shown {
     poni_core::notes_live::Shown {
         turns: vec![
-            "Jadi rilisnya hari Jumat, ya? Harganya tetap 49 ribu.".into(),
+            "Jadi rilisnya hari Jumat, ya? Undangannya sudah dikirim.".into(),
             "Oke. I'll send the deck to the team by Thursday.".into(),
             "Satu lagi, soal halaman harga,".into(),
         ],
