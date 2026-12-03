@@ -218,8 +218,9 @@ impl Stand {
                     let n = samples / BLOCK;
                     if n > said {
                         said = n;
+                        let from = done;
                         done = done.max(n.saturating_sub(3));
-                        if send_text(&mut c, &tokens(&names, n, done, false)).is_err() {
+                        if send_text(&mut c, &tokens(&names, from, n, done, false)).is_err() {
                             return;
                         }
                     }
@@ -230,7 +231,7 @@ impl Stand {
                     }
                     let n = samples / BLOCK;
                     self.log(format!("line {line} ended with {n} words"));
-                    let _ = send_text(&mut c, &tokens(&names, n, n, true));
+                    let _ = send_text(&mut c, &tokens(&names, done, n, n, true));
                     let _ = c.write_all(&[0x88, 0x02, 0x03, 0xe8]);
                     return;
                 }
@@ -241,9 +242,10 @@ impl Stand {
     }
 }
 
-/// Soniox's answer: words 0..n of this stream, those before `done` final.
-fn tokens(names: &[i16], n: usize, done: usize, finished: bool) -> String {
-    let t: Vec<serde_json::Value> = (0..n)
+/// Soniox's answer, as it gives it: the words from `from` (the first not
+/// yet final: a final word comes once) to `n`, those before `done` final.
+fn tokens(names: &[i16], from: usize, n: usize, done: usize, finished: bool) -> String {
+    let t: Vec<serde_json::Value> = (from..n)
         .map(|k| serde_json::json!({"text": format!(" w{}", names[k]), "start_ms": k * 300, "end_ms": k * 300 + 280, "is_final": k < done, "speaker": "1"}))
         .collect();
     serde_json::json!({"tokens": t, "final_audio_proc_ms": done * 300, "total_audio_proc_ms": n * 300, "finished": finished}).to_string()
