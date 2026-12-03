@@ -35,6 +35,7 @@ use poni_core::datetime::LocalDateTime;
 use poni_core::ielts::peak;
 use poni_core::ielts::WavWriter;
 use poni_core::notes::{self, CaptureIssue, Lang, Mixer, Problem, Reply, Saved, View, PART_SECS, RATE};
+use poni_core::notes_live::{self, Heard};
 use poni_core::oyenza;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -46,7 +47,7 @@ use windows::Win32::Media::Audio::{eCapture, eConsole, eRender, EDataFlow, IMMDe
 #[cfg(windows)]
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_ALL, COINIT_MULTITHREADED};
 
-const USER_AGENT: &str = concat!("OyenzaStudio/", env!("CARGO_PKG_VERSION"), " (+https://github.com/lucacadalora/oyenza-studio)");
+pub(crate) const USER_AGENT: &str = concat!("OyenzaStudio/", env!("CARGO_PKG_VERSION"), " (+https://github.com/lucacadalora/oyenza-studio)");
 /// How long `start` waits for the devices to open.
 const OPEN_TIMEOUT: Duration = Duration::from_secs(5);
 /// How often the recording checks whether Windows' default devices changed.
@@ -66,6 +67,8 @@ const TRIES: u32 = 3;
 
 struct Shared {
     stop: AtomicBool,
+    /// Live words' way in, while they are on (`services/notes_live.rs`).
+    live: std::sync::Mutex<Option<crate::services::notes_live::Feed>>,
     /// f32 bits: 0..1.
     mic: AtomicU32,
     pc: AtomicU32,
@@ -95,7 +98,7 @@ impl Recording {
             crate::pwarn!("notes: no folder for the recording ({e})");
             CaptureIssue::Failed
         })?;
-        let shared = Arc::new(Shared { stop: AtomicBool::new(false), mic: AtomicU32::new(0), pc: AtomicU32::new(0) });
+        let shared = Arc::new(Shared { stop: AtomicBool::new(false), live: Default::default(), mic: AtomicU32::new(0), pc: AtomicU32::new(0) });
         let (ready_tx, ready_rx) = mpsc::channel();
         let (worker, folder, sink) = (shared.clone(), dir.clone(), sink.clone());
         let thread = std::thread::Builder::new()
@@ -114,6 +117,11 @@ impl Recording {
                 Err(CaptureIssue::Failed)
             }
         }
+    }
+
+    /// From now on the recording also goes to live words.
+    pub fn feed(&self, feed: crate::services::notes_live::Feed) {
+        *self.shared.live.lock().unwrap_or_else(|p| p.into_inner()) = Some(feed);
     }
 
     /// The microphone's and the PC's sound's loudness, 0..1.
@@ -324,6 +332,9 @@ fn capture(dir: &Path, shared: &Shared, sink: &EventSink, ready: mpsc::Sender<Re
                 track.truncate(room);
                 stopped_by_length = true;
             }
+            if let Some(feed) = shared.live.lock().unwrap_or_else(|p| p.into_inner()).as_ref() {
+                feed.push(&track);
+            }
             if let Err(e) = parts.write(&track) {
                 crate::pwarn!("notes: can't write the recording ({e})");
                 sink.send(AppEvent::NotesStopped(CaptureIssue::Failed));
@@ -433,16 +444,29 @@ pub struct Job {
     pub api: Option<(String, String)>,
     /// Where the notes go.
     pub out: PathBuf,
+    /// The meeting's live words, when they were on: its words go up
+    /// instead of the audio when they are whole.
+    pub live: Option<crate::services::notes_live::LiveWords>,
+}
+
+/// The PC's Oyenza key (from its sealed file), or the self-test's.
+pub(crate) fn oyenza_key(api: &Option<(String, String)>) -> Option<String> {
+    match api {
+        Some((_, k)) => Some(k.clone()),
+        None => crate::services::secret::load(&crate::paths::oyenza_link_path()).and_then(|s| oyenza::parse_link(&s)).map(|l| l.key),
+    }
 }
 
 /// Hand `job` over on its own thread; it reports with `AppEvent::Notes`
 /// and ends with the notes saved or a problem.
-pub fn send(job: Job, sink: &EventSink) {
+pub fn send(mut job: Job, sink: &EventSink) {
     let sink = sink.clone();
     let spawned = std::thread::Builder::new().name("poni-notes-send".into()).spawn(move || {
         let _com = MtaGuard::new();
+        // The live words' last ones first (up to a few seconds).
+        let heard = job.live.take().and_then(|l| l.finish());
         let reply = match Client::uncached(USER_AGENT) {
-            Ok(client) => Sender { client, job: &job, sink: &sink }.run(),
+            Ok(client) => Sender { client, job: &job, sink: &sink }.run(heard),
             Err(e) => {
                 crate::pwarn!("notes: no HTTP client ({e})");
                 Reply::Failed(Problem::Offline)
@@ -467,16 +491,26 @@ impl Sender<'_> {
     }
 
     fn key(&self) -> Option<String> {
-        match &self.job.api {
-            Some((_, k)) => Some(k.clone()),
-            None => crate::services::secret::load(&crate::paths::oyenza_link_path()).and_then(|s| oyenza::parse_link(&s)).map(|l| l.key),
-        }
+        oyenza_key(&self.job.api)
     }
 
-    fn run(&self) -> Reply {
+    fn run(&self, heard: Option<Heard>) -> Reply {
         let started = Instant::now();
+        // Heard live and whole: only the notes are left to write. Words that
+        // aren't (a line down too long), or that the server won't take, give
+        // way to the audio, as before live words.
+        let mut out = None;
+        if let Some(h) = heard {
+            if h.usable() {
+                out = self.hand_over_heard(&h);
+            }
+            if out.is_none() {
+                crate::pinfo!("notes: the live words don't stand for the meeting ({} ms lost); the audio goes up", h.lost_ms);
+                self.forget(&h.id);
+            }
+        }
         // A server that forgot the meeting (a restart) gets it again, once.
-        let mut out = self.hand_over();
+        let mut out = out.unwrap_or_else(|| self.hand_over());
         if out == Err(Problem::Gone) {
             out = self.hand_over();
         }
@@ -508,23 +542,70 @@ impl Sender<'_> {
             self.sink.send(AppEvent::Notes(Box::new(Reply::Sent { sent: n as u32 + 1, parts })));
         }
         self.call(|| self.client.send(Method::Post, &notes::finish_url(&base, &id), &headers, Some("{}"), CALL_TIMEOUT))?;
+        self.written(&base, &id, &headers, "{}")
+    }
+
+    /// The meeting heard live: its words, not its audio. None: the server
+    /// didn't take them (or forgot the meeting), so the audio goes instead.
+    fn hand_over_heard(&self, h: &Heard) -> Option<Result<Saved, Problem>> {
+        let Some(key) = self.key() else { return Some(Err(Problem::SignedOut)) };
+        let auth = format!("Bearer {key}");
+        let headers = [("Authorization", auth.as_str())];
+        let base = self.base();
+        let body = notes_live::finish_body(self.job.take.secs, &h.lines);
+        let url = notes::finish_url(&base, &h.id);
+        let mut last = Problem::Offline;
+        for attempt in 0..TRIES {
+            if attempt > 0 {
+                std::thread::sleep(Duration::from_secs(2 << attempt));
+            }
+            match self.client.send(Method::Post, &url, &headers, Some(&body), CALL_TIMEOUT) {
+                Ok(r) if (200..300).contains(&r.status) => {
+                    crate::pinfo!("notes: {} line(s) heard live handed over", h.lines.len());
+                    return Some(self.written(&base, &h.id, &headers, &body));
+                }
+                Ok(r) if notes_live::transcript_refused(r.status, &r.body) || r.status == 404 => return None,
+                Ok(r) => {
+                    last = notes::problem(r.status, &r.body, r.retry_after_s);
+                    if r.status < 500 {
+                        return Some(Err(last));
+                    }
+                }
+                Err(_) => last = Problem::Offline,
+            }
+        }
+        Some(Err(last))
+    }
+
+    /// Let a meeting on the server go (the live one, when its audio goes up instead).
+    fn forget(&self, id: &str) {
+        if let Some(key) = self.key() {
+            let auth = format!("Bearer {key}");
+            let _ = self.client.send(Method::Delete, &notes::view_url(&self.base(), id), &[("Authorization", auth.as_str())], None, CALL_TIMEOUT);
+        }
+    }
+
+    /// The meeting is handed over (`finish` said with `finish_body`): wait
+    /// for the notes and save them.
+    fn written(&self, base: &str, id: &str, headers: &[(&str, &str)], finish_body: &str) -> Result<Saved, Problem> {
+        let (base, id) = (base.to_string(), id.to_string());
         self.sink.send(AppEvent::Notes(Box::new(Reply::Writing)));
         let asked = Instant::now();
         loop {
             std::thread::sleep(Duration::from_secs_f64(notes::POLL_S));
-            let body = self.call(|| self.client.send(Method::Get, &notes::view_url(&base, &id), &headers, None, CALL_TIMEOUT))?;
+            let body = self.call(|| self.client.send(Method::Get, &notes::view_url(&base, &id), headers, None, CALL_TIMEOUT))?;
             match notes::parse_view(&body) {
                 Some(View::Done(n)) => {
                     let saved = self.save(*n)?;
                     // Fetched and saved here: the server needn't keep them for the day.
-                    let _ = self.client.send(Method::Delete, &notes::view_url(&base, &id), &headers, None, CALL_TIMEOUT);
+                    let _ = self.client.send(Method::Delete, &notes::view_url(&base, &id), headers, None, CALL_TIMEOUT);
                     return Ok(saved);
                 }
                 Some(View::Failed(p)) => return Err(p),
                 Some(View::Working) => {}
                 // The finish didn't land (its answer was lost, so it was never sent again): say it again.
                 Some(View::Open) => {
-                    self.call(|| self.client.send(Method::Post, &notes::finish_url(&base, &id), &headers, Some("{}"), CALL_TIMEOUT))?;
+                    self.call(|| self.client.send(Method::Post, &notes::finish_url(&base, &id), headers, Some(finish_body), CALL_TIMEOUT))?;
                 }
                 None => return Err(Problem::Server),
             }

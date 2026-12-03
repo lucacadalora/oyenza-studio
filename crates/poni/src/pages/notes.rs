@@ -9,7 +9,11 @@
 //!   microphone and the PC's own sound: a call in Meet, Zoom or Teams, with
 //!   no bot joining it), and the notes saved last with Open.
 //! - Listening: his head lifts with the voices, the time under him, a bar
-//!   for each source, and Stop.
+//!   for each source, and Stop. With Live words on (the person's switch on
+//!   the page before a meeting, off until they turn it on), the words show
+//!   under the bars as people talk (`poni_core::notes_live`): final ones
+//!   in white, ones that may still change in grey, the newest at the
+//!   bottom. Only here: the closed island never shows words.
 //! - After Stop: the meeting going up, then Oyen writing.
 //! - The notes: the title, the summary's first lines, how many action
 //!   items, and Open, Copy, the folder and a new meeting.
@@ -28,6 +32,7 @@ use crate::state::{AppState, OyenzaLink};
 use crate::ui::{wid, PillStyle, Ui, PILL_GAP, PILL_SMALL};
 use poni_core::geom::{palette, Color, Point, Rect};
 use poni_core::notes::{fmt_length, CaptureIssue, Phase, Problem};
+use poni_core::notes_live::{Off as LiveOff, State as LiveState};
 
 /// Every state is this tall, so the island never jumps between them.
 const HEIGHT: f32 = 180.0;
@@ -40,9 +45,10 @@ const HEAD_W: f32 = 84.0;
 const HEAD_Y: f32 = 46.0;
 const BUTTON_R: f32 = 24.0;
 const BUTTON_Y: f32 = 124.0;
-/// The level bars' rows.
+/// The level bars' rows (closer together above live words).
 const BAR_H: f32 = 6.0;
 const METER_ROW: f32 = 26.0;
+const METER_ROW_LIVE: f32 = 20.0;
 /// Oyen's orange: the page's accent in every theme.
 const ACCENT: Color = oyen::ORANGE;
 const REC: Color = palette::RED;
@@ -206,6 +212,18 @@ fn draw_idle(ui: &mut Ui, st: &mut AppState, r: Rect) {
         "He listens to your microphone and your PC's sound, so a call in Meet, Zoom or Teams is heard with no bot joining. Stop when it's over: the notes and the transcript are saved to Documents \u{203a} Oyenza Studio \u{203a} Notes."
     };
     let y = para(ui, Rect::new(r.x, y + 6.0, r.w, 80.0), body, palette::TEXT_DIM);
+    // Live words: the person's own switch, and where the sound goes with it on.
+    let on = st.settings.notes_live;
+    let label = if on { "Live words on" } else { "Live words off" };
+    let w = ui.pill_width(label, on, true);
+    let style = if on { PillStyle::Primary(ACCENT) } else { PillStyle::Utility };
+    if ui.pill(wid("notes.live"), Rect::new(r.x, y + 8.0, w, PILL_SMALL), label, on.then_some(Icon::Check), style).clicked {
+        st.cmd(Command::Notes(NotesCmd::Live(!on)));
+    }
+    let says = "See the words as people talk. The sound goes to Soniox during the meeting.";
+    let cap = TextStyle::caption().color(palette::TEXT_FAINT).wrap().top();
+    ui.c.text(says, Rect::new(r.x + w + 10.0, y + 7.0, (r.w - w - 10.0).max(0.0), 32.0), &cap);
+    let y = y + 8.0 + PILL_SMALL;
     let foot = Rect::new(r.x, r.bottom() - PILL_SMALL - 6.0, r.w, PILL_SMALL);
     // Only what the line shows: a meeting's transcript can run to thousands of lines.
     let last = st.notes.last.as_ref().map(|l| (l.notes.title.clone(), l.notes.secs));
@@ -227,10 +245,15 @@ fn draw_idle(ui: &mut Ui, st: &mut AppState, r: Rect) {
 fn draw_listening(ui: &mut Ui, st: &mut AppState, r: Rect) {
     let r = Rect::new(r.x, r.y + 4.0, r.w.min(420.0), r.h);
     let y = headline(ui, r, "Oyen is listening");
-    let y = para(ui, Rect::new(r.x, y + 4.0, r.w, 40.0), "Stop when the meeting ends, and he'll write it up.", palette::TEXT_DIM) + 14.0;
+    let live = st.notes.live;
+    // With live words the bars sit right under the headline: the words get the room.
+    let (y, row) = match live {
+        Some(_) => (y + 8.0, METER_ROW_LIVE),
+        None => (para(ui, Rect::new(r.x, y + 4.0, r.w, 40.0), "Stop when the meeting ends, and he'll write it up.", palette::TEXT_DIM) + 14.0, METER_ROW),
+    };
     let rows = [("You", "microphone", st.notes.mic_on, st.notes.mic), ("The call", OWN_SOUND, st.notes.pc_on, st.notes.pc)];
     for (i, (name, source, on, level)) in rows.into_iter().enumerate() {
-        let ry = y + i as f32 * METER_ROW;
+        let ry = y + i as f32 * row;
         let label = TextStyle::footnote().weight(Weight::Semibold);
         ui.c.text(name, Rect::new(r.x, ry, 70.0, 16.0), &label);
         let bar = Rect::new(r.x + 74.0, ry + 5.0, (r.w - 74.0).max(0.0), BAR_H);
@@ -244,10 +267,62 @@ fn draw_listening(ui: &mut Ui, st: &mut AppState, r: Rect) {
             ui.c.text(&off, Rect::new(bar.x, ry, bar.w, 16.0), &TextStyle::footnote().color(palette::TEXT_FAINT));
         }
     }
-    let foot = y + 2.0 * METER_ROW + 6.0;
-    para(ui, Rect::new(r.x, foot, r.w, 30.0), "Let people know you're taking notes.", palette::TEXT_FAINT);
+    let foot = y + 2.0 * row + 6.0;
+    match live {
+        Some(state) => draw_words(ui, st, Rect::new(r.x, foot - 2.0, r.w, (r.y - 4.0 + HEIGHT - 6.0 - (foot - 2.0)).max(0.0)), state),
+        None => {
+            para(ui, Rect::new(r.x, foot, r.w, 30.0), "Let people know you're taking notes.", palette::TEXT_FAINT);
+        }
+    }
     // The bars follow the voices.
     ui.request_live();
+}
+
+/// The live words in `r`: the last turns, the newest line at the bottom
+/// once they fill it, the words that may still change in grey. Until the
+/// first word, and when the line is down or live words are off for this
+/// meeting, a line saying so.
+fn draw_words(ui: &mut Ui, st: &AppState, r: Rect, state: LiveState) {
+    let w = &st.notes.words;
+    let said = w.turns.join("\n");
+    let note = match state {
+        LiveState::Connecting | LiveState::On if said.is_empty() && w.grey.is_empty() => Some("Words will show here as people talk\u{2026}"),
+        LiveState::Connecting | LiveState::On => None,
+        LiveState::Again => Some("Reconnecting\u{2026} The recording goes on."),
+        LiveState::Off(LiveOff::NotOffered) => Some("Live words aren't available right now. Oyen writes the notes after Stop, as before."),
+        LiveState::Off(LiveOff::Cap) => Some("This month's live minutes are used up. Oyen writes the notes after Stop, as before."),
+        LiveState::Off(LiveOff::NotAllowed) => Some("Live words aren't on this account. Oyen writes the notes after Stop, as before."),
+        LiveState::Off(LiveOff::GaveUp) => Some("Live words stopped. The recording goes on, and Oyen writes the notes after Stop."),
+    };
+    let mut r = r;
+    if let Some(note) = note {
+        let style = TextStyle::caption().color(palette::TEXT_FAINT).wrap().top();
+        let (_, h) = ui.c.measure(note, &style, r.w);
+        // Under the words when there are some; where they would start when not.
+        let y = if said.is_empty() { r.y + 2.0 } else { r.bottom() - h };
+        ui.c.text(note, Rect::new(r.x, y, r.w, h + 1.0), &style);
+        r.h = (r.h - h - 4.0).max(0.0);
+        if said.is_empty() {
+            return;
+        }
+    }
+    let all = match (said.is_empty(), w.grey.is_empty()) {
+        (_, true) => said.clone(),
+        (true, false) => w.grey.clone(),
+        (false, false) => format!("{said} {}", w.grey),
+    };
+    let style = TextStyle::footnote().wrap().top();
+    let (_, h) = ui.c.measure(&all, &style, r.w);
+    // From the top while they fit; then the newest stay in sight.
+    let y = if h <= r.h { r.y } else { r.bottom() - h };
+    ui.c.clip(r);
+    // Everything in grey, then the final words over it in white: the same
+    // lines, since the final words are the start of the same text.
+    ui.c.text(&all, Rect::new(r.x, y, r.w, h + 1.0), &style.color(palette::TEXT_FAINT));
+    if !said.is_empty() {
+        ui.c.text(&said, Rect::new(r.x, y, r.w, h + 1.0), &style.color(palette::TEXT));
+    }
+    ui.c.unclip();
 }
 
 fn draw_sending(ui: &mut Ui, r: Rect, sent: u32, parts: u32) {

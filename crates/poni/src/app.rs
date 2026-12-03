@@ -396,6 +396,8 @@ pub struct App {
     ielts_held: bool,
     /// The Notes page's meeting while it is recorded (only then).
     notes_rec: Option<services::notes::Recording>,
+    /// Its live words (Studio Pro, the person's switch), only then.
+    notes_live: Option<services::notes_live::LiveWords>,
     /// The meeting's audio once stopped, kept until its notes are saved (or
     /// it is thrown away), for Try again.
     notes_take: Option<services::notes::Take>,
@@ -683,6 +685,7 @@ impl App {
             ielts_shown: false,
             ielts_held: false,
             notes_rec: None,
+            notes_live: None,
             notes_take: None,
             notes_started: Default::default(),
             notes_api: None,
@@ -4586,6 +4589,9 @@ impl App {
         if let Some(r) = &self.notes_rec {
             (self.st.notes.mic, self.st.notes.pc) = r.levels();
         }
+        if let Some((state, words)) = self.notes_live.as_mut().and_then(|l| l.changed()) {
+            (self.st.notes.live, self.st.notes.words) = (Some(state), words);
+        }
     }
 
     /// A press on the Notes page.
@@ -4595,7 +4601,7 @@ impl App {
         match c {
             NotesCmd::Start => self.notes_start(),
             NotesCmd::Stop => self.notes_stop(),
-            NotesCmd::Retry => self.notes_send(),
+            NotesCmd::Retry => self.notes_send(None),
             NotesCmd::Discard => {
                 self.notes_take = None;
                 self.st.ui.notes_kept = false;
@@ -4604,6 +4610,10 @@ impl App {
                 pinfo!("notes: the kept recording was thrown away");
             }
             NotesCmd::Done => self.st.notes.reset(),
+            NotesCmd::Live(on) => {
+                self.st.settings.notes_live = on;
+                self.save_settings();
+            }
             NotesCmd::Open => {
                 if let Some(last) = &self.st.notes.last {
                     crate::shell::open(&last.file);
@@ -4639,6 +4649,14 @@ impl App {
                 pinfo!("notes: listening (microphone {}, the PC's sound {})", if mic { "on" } else { "off" }, if pc { "on" } else { "off" });
                 self.notes_started = started;
                 self.st.notes.started(now, mic, pc);
+                // Live words, when the person turned them on: the server says whether they're offered.
+                if self.st.settings.notes_live {
+                    self.notes_live = services::notes_live::LiveWords::start(services::notes_live::Setup::new(self.notes_api.clone(), poni_core::notes::Lang::Auto));
+                    if let Some(l) = &self.notes_live {
+                        rec.feed(l.feed());
+                        self.st.notes.live = Some(Default::default());
+                    }
+                }
                 self.notes_rec = Some(rec);
             }
             Err(issue) => {
@@ -4653,11 +4671,13 @@ impl App {
     fn notes_stop(&mut self) {
         use poni_core::notes::{CaptureIssue, Problem};
         let Some(rec) = self.notes_rec.take() else { return };
+        // Thrown away below unless the meeting is handed over.
+        let live = self.notes_live.take();
         match rec.stop() {
             Ok(take) if take.secs >= 1.0 && !take.parts.is_empty() => {
                 self.notes_take = Some(take);
                 self.st.ui.notes_kept = true;
-                self.notes_send();
+                self.notes_send(live);
             }
             Ok(take) => {
                 let _ = std::fs::remove_dir_all(&take.dir);
@@ -4671,11 +4691,17 @@ impl App {
         }
     }
 
-    /// Hand the kept meeting over (again, for Try again).
-    fn notes_send(&mut self) {
+    /// Hand the kept meeting over (again, for Try again: as audio), with its
+    /// live words when it had them.
+    fn notes_send(&mut self, live: Option<services::notes_live::LiveWords>) {
         let Some(take) = self.notes_take.clone() else { return };
         self.st.notes.stopped(take.parts.len() as u32, take.secs);
-        let job = services::notes::Job { take, started: self.notes_started, lang: poni_core::notes::Lang::Auto, api: self.notes_api.clone(), out: crate::paths::notes_dir() };
+        // Heard live: nothing to send but the words, so Oyen is writing already
+        // (if the words turn out not to be whole, the parts going up show instead).
+        if live.is_some() {
+            self.st.notes.reply(poni_core::notes::Reply::Writing, self.st.now);
+        }
+        let job = services::notes::Job { take, started: self.notes_started, lang: poni_core::notes::Lang::Auto, api: self.notes_api.clone(), out: crate::paths::notes_dir(), live };
         services::notes::send(job, &self.sink);
     }
 
@@ -4723,6 +4749,7 @@ impl App {
     /// The add-on switched off: a recording stops, its audio goes, and the
     /// page forgets the meeting.
     fn notes_off(&mut self) {
+        drop(self.notes_live.take());
         drop(self.notes_rec.take());
         self.notes_take = None;
         services::notes::clear_audio(None);
@@ -5366,7 +5393,7 @@ impl App {
         self.notes_started = poni_core::datetime::LocalDateTime { year: 2026, month: 10, day: 29, hour: 14, minute: 5, second: 0 };
         self.notes_take = Some(take);
         self.st.ui.notes_kept = true;
-        self.notes_send();
+        self.notes_send(None);
     }
 
     pub fn selftest_notes_end(&mut self) {

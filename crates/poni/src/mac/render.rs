@@ -203,6 +203,14 @@ enum Scene {
     CaffeineEmpty,
     /// That day with Add a drink open on a 2-shot es kopi susu (`pages::caffeine::picture`).
     CaffeineAdd,
+    /// Meeting notes with Live words (made up, `live_words`): the page
+    /// while Oyen listens, 3:07 in, with the words under the bars (three
+    /// turns, the last words still grey); the same with the line down
+    /// (reconnecting, the words kept); and the page before a meeting with
+    /// the person's Live words switch on.
+    NotesLive,
+    NotesLiveAgain,
+    NotesLiveSwitch,
     /// The Diorama theme's resting pill, in that theme only: its picture
     /// at one of a day's hours, or in another of its shapes (`Rest`).
     /// Around a notch it floats below the menu bar.
@@ -357,6 +365,8 @@ const DIORAMA_NIGHT: (u8, u8) = (21, 30);
 
 /// The Caffeine page, after Meeting notes (so every other picture keeps its number).
 const CAFFEINE_SCENES: [Scene; 3] = [Scene::Caffeine, Scene::CaffeineEmpty, Scene::CaffeineAdd];
+/// Meeting notes' live words, after Caffeine (so every other scene keeps its number).
+const NOTES_LIVE_SCENES: [Scene; 3] = [Scene::NotesLive, Scene::NotesLiveAgain, Scene::NotesLiveSwitch];
 /// The Diorama theme's resting pill, in that theme only, after the peek
 /// strip's number (which a run without a notch leaves free), so every other
 /// picture keeps its number.
@@ -375,9 +385,10 @@ const DIORAMA_SCENES: [Scene; 9] = [
 /// What every theme draws after Pill's pictures, in its order: the Japanese
 /// song, the Add-ons tab, Prayer times, Settings, the headphone pop-up,
 /// Oyenza, Power, Today signed in, Prayer times abroad, Stocks, the Update
-/// sheet, Record, the AI tab, IELTS, the Downloader, Meeting notes and Caffeine.
+/// sheet, Record, the AI tab, IELTS, the Downloader, Meeting notes, Caffeine
+/// and Meeting notes' live words.
 fn later_scenes() -> impl Iterator<Item = Scene> {
-    let later = SETTINGS_SCENES.into_iter().chain(HEADPHONE_SCENES).chain(OYENZA_SCENES).chain(POWER_SCENES).chain(TODAY_SCENES).chain(PRAYER_WORLD_SCENES).chain(STOCKS_SCENES).chain(UPDATE_SCENES).chain(RECORD_SCENES).chain(ai_scenes()).chain(IELTS_SCENES).chain(DOWNLOAD_SCENES).chain(NOTES_SCENES).chain(CAFFEINE_SCENES);
+    let later = SETTINGS_SCENES.into_iter().chain(HEADPHONE_SCENES).chain(OYENZA_SCENES).chain(POWER_SCENES).chain(TODAY_SCENES).chain(PRAYER_WORLD_SCENES).chain(STOCKS_SCENES).chain(UPDATE_SCENES).chain(RECORD_SCENES).chain(ai_scenes()).chain(IELTS_SCENES).chain(DOWNLOAD_SCENES).chain(NOTES_SCENES).chain(CAFFEINE_SCENES).chain(NOTES_LIVE_SCENES);
     JA_SCENES.into_iter().chain(ADDON_SCENES).chain(PRAYER_SCENES).chain(later)
 }
 
@@ -445,6 +456,9 @@ impl Scene {
             Scene::Caffeine => "page-caffeine".into(),
             Scene::CaffeineEmpty => "page-caffeine-empty".into(),
             Scene::CaffeineAdd => "page-caffeine-add".into(),
+            Scene::NotesLive => "page-notes-live".into(),
+            Scene::NotesLiveAgain => "page-notes-live-again".into(),
+            Scene::NotesLiveSwitch => "page-notes-live-switch".into(),
             Scene::Diorama(r) => r.name().into(),
         }
     }
@@ -515,7 +529,7 @@ pub fn run(dir: &str, args: &[String]) -> i32 {
             }
         }
     }
-    // The Japanese song to Caffeine (`later_scenes`) in every theme, after Pill's.
+    // The Japanese song to Meeting notes' live words (`later_scenes`) in every theme, after Pill's.
     let first = SCENES.len() + SYSTEM_SCENES.len() + 2 + PILL_SCENES.len();
     let mut next = first;
     for (k, scene) in later_scenes().enumerate() {
@@ -938,6 +952,20 @@ fn health_on(st: &mut AppState) {
     st.addons.insert(poni_core::addons::HEALTH.id, AddonStatus::Ready);
 }
 
+/// A made-up meeting's live words, as on Windows (`selftest.rs`): three
+/// turns about a launch, in Indonesian and English, and the words that may
+/// still change (grey) at the end of the last. No names.
+fn live_words() -> poni_core::notes_live::Shown {
+    poni_core::notes_live::Shown {
+        turns: vec![
+            "Jadi rilisnya hari Jumat, ya? Harganya tetap 49 ribu.".into(),
+            "Oke. I'll send the deck to the team by Thursday.".into(),
+            "Satu lagi, soal halaman harga,".into(),
+        ],
+        grey: "kita perlu cek".into(),
+    }
+}
+
 /// The Caffeine add-on switched on, its clock at 15:42 on the pictures' day,
 /// bedtime 23:00 and its other choices as they come. `drinks`: 07:30 a Kopi
 /// sachet, 10:15 an Es kopi susu (2 shots, Blend) and 12:00 an Americano (2
@@ -1335,7 +1363,7 @@ fn render_scene(gfx: &mut Gfx, scene: Scene, theme: Theme, notch: Option<Notch>,
                 }
             }
         }
-        Scene::NotesListening | Scene::NotesActivity | Scene::AddonsPro => {
+        Scene::NotesListening | Scene::NotesActivity | Scene::AddonsPro | Scene::NotesLive | Scene::NotesLiveAgain | Scene::NotesLiveSwitch => {
             // Signed in with Studio Pro, every Pro add-on switched on.
             st.oyenza = fake_oyenza(&st, false);
             st.oyenza.pro = Some(true);
@@ -1350,10 +1378,29 @@ fn render_scene(gfx: &mut Gfx, scene: Scene, theme: Theme, notch: Option<Notch>,
                     st.page = PageKind::Addons;
                     Mode::Expanded(PageKind::Addons)
                 }
+                Scene::NotesLiveSwitch => {
+                    // Before a meeting, the person's Live words switch on.
+                    st.settings.notes_live = true;
+                    st.page = PageKind::Notes;
+                    Mode::Expanded(PageKind::Notes)
+                }
                 _ => {
-                    let secs = if scene == Scene::NotesListening { 42.5 } else { 754.5 };
+                    let secs = match scene {
+                        Scene::NotesListening => 42.5,
+                        Scene::NotesLive | Scene::NotesLiveAgain => 187.5,
+                        _ => 754.5,
+                    };
                     st.notes.started(now - secs, true, true);
                     (st.notes.mic, st.notes.pc) = (0.32, 0.55);
+                    if matches!(scene, Scene::NotesLive | Scene::NotesLiveAgain) {
+                        // Live words on, or their line down with the words
+                        // kept (after `started`, which clears them). No line
+                        // is opened: only what the page shows.
+                        use poni_core::notes_live::State as LiveState;
+                        st.settings.notes_live = true;
+                        st.notes.live = Some(if scene == Scene::NotesLive { LiveState::On } else { LiveState::Again });
+                        st.notes.words = live_words();
+                    }
                     if scene == Scene::NotesActivity {
                         Mode::Activity(activities::Activity::Notes)
                     } else {
