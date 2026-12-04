@@ -490,6 +490,13 @@ pub struct OyenzaState {
     /// Whether the account has Studio Pro, as the server last said (None:
     /// not asked yet). Signing out forgets it with the rest.
     pub pro: Option<bool>,
+    /// When that Pro ends, as the server's instant (`oyenza::ProAnswer`).
+    /// None: no end date, or no Pro.
+    pub pro_until: Option<String>,
+    /// The account's page was opened from here (`Command::OpenAccount`):
+    /// until this mono time, or until Pro comes, the island asks about Pro
+    /// again as the person comes back to it (`AppState::pro_awaited`).
+    pub pro_awaited: Option<f64>,
 }
 
 
@@ -1067,6 +1074,43 @@ impl AppState {
         }
     }
 
+    /// The server's word on Studio Pro came in: whether the account has it
+    /// and when it ends. With Pro there is nothing left to wait for.
+    pub fn set_pro(&mut self, pro: bool, until: Option<String>) {
+        self.oyenza.pro = Some(pro);
+        self.oyenza.pro_until = until.filter(|_| pro);
+        if pro {
+            self.oyenza.pro_awaited = None;
+        }
+    }
+
+    /// The account's page was just opened from here, where a voucher turns
+    /// Pro on: for a while the island asks about Pro again as the person
+    /// comes back to it ([`Self::pro_awaited`]).
+    pub fn await_pro(&mut self) {
+        self.oyenza.pro_awaited = Some(self.now + poni_core::oyenza::PRO_BACK_FOR_S as f64);
+    }
+
+    /// The person went to their account page a while ago and Pro hasn't
+    /// come: the pointer back on the island, or the Settings window in
+    /// front again, asks the server once more. Signed out there is nobody
+    /// to ask about; signing in asks by itself.
+    pub fn pro_awaited(&self) -> bool {
+        self.oyenza.pro_awaited.is_some_and(|until| self.now < until) && matches!(self.oyenza.link, OyenzaLink::Connected { .. }) && self.oyenza.pro != Some(true)
+    }
+
+    /// With Studio Pro, what the Add-ons page says of it: "Pro until 3 Jan
+    /// 2027" where the server gave an end (the day in this computer's
+    /// zone), "Studio Pro" where there is none.
+    pub fn pro_line(&self) -> Option<String> {
+        if self.studio_pro() != Some(true) {
+            return None;
+        }
+        let offset = poni_core::oyenza::offset_minutes(&self.local, self.unix);
+        let day = self.oyenza.pro_until.as_deref().and_then(|t| poni_core::oyenza::pro_until_day(t, offset));
+        Some(day.map_or_else(|| "Studio Pro".to_string(), |d| format!("Pro until {d}")))
+    }
+
     /// The Meeting notes add-on is on: the Notes tab shows.
     pub fn notes_on(&self) -> bool {
         self.addon(poni_core::addons::MEETING_NOTES.id) == AddonStatus::Ready
@@ -1502,5 +1546,59 @@ mod tests {
             st.usage.readings.insert(ProviderId::Oyenza, Reading { snapshot: None, trouble: Some(t), checked_at: st.unix });
             assert!(!st.usage_alert_cfg().inference);
         }
+    }
+
+    #[test]
+    fn pro_is_asked_about_again_only_after_the_account_page_was_opened() {
+        let mut st = AppState::new(Settings::default(), Store::default());
+        st.now = 100.0;
+        st.oyenza.link = OyenzaLink::Connected { account: "a\u{2022}\u{2022}\u{2022}@example.com".into() };
+        st.set_pro(false, None);
+        assert!(!st.pro_awaited(), "nobody went to the account's page: nothing more is asked");
+        // "Have a voucher?" opened it: the pointer back on the island asks again.
+        st.await_pro();
+        assert!(st.pro_awaited());
+        // The server still says no (they aren't done there yet): it keeps asking, for half an hour.
+        st.set_pro(false, None);
+        assert!(st.pro_awaited());
+        st.now += poni_core::oyenza::PRO_BACK_FOR_S as f64 - 1.0;
+        assert!(st.pro_awaited());
+        st.now += 2.0;
+        assert!(!st.pro_awaited(), "long since: the island rests again");
+        // Pro came, with its last day: nothing is left to wait for.
+        st.await_pro();
+        st.set_pro(true, Some("2027-01-03T10:15:00.000Z".into()));
+        assert!(!st.pro_awaited());
+        assert_eq!((st.oyenza.pro, st.oyenza.pro_awaited), (Some(true), None));
+        assert_eq!(st.oyenza.pro_until.as_deref(), Some("2027-01-03T10:15:00.000Z"));
+        // Pro ended: its last day goes with it.
+        st.set_pro(false, Some("2027-01-03T10:15:00.000Z".into()));
+        assert_eq!(st.oyenza.pro_until, None);
+        // Signed out there is nobody to ask about (signing in asks by itself).
+        st.oyenza.link = OyenzaLink::Off;
+        st.await_pro();
+        assert!(!st.pro_awaited());
+    }
+
+    #[test]
+    fn the_add_ons_page_says_pro_and_its_last_day() {
+        let mut st = AppState::new(Settings::default(), Store::default());
+        // A computer seven hours east of UTC.
+        st.unix = 1_796_000_000;
+        let s = st.unix + 7 * 3600;
+        let (year, month, day) = poni_core::datetime::civil_from_days(s.div_euclid(86_400));
+        let rest = s.rem_euclid(86_400);
+        st.local = LocalDateTime { year, month, day, hour: (rest / 3600) as u8, minute: (rest % 3600 / 60) as u8, second: (rest % 60) as u8 };
+        assert_eq!(st.pro_line(), None, "signed out");
+        st.oyenza.link = OyenzaLink::Connected { account: "a\u{2022}\u{2022}\u{2022}@example.com".into() };
+        assert_eq!(st.pro_line(), None, "not asked yet");
+        st.set_pro(false, None);
+        assert_eq!(st.pro_line(), None, "no Pro");
+        // A voucher's Pro: its last day, as this computer counts days (17:15 UTC is the next day here).
+        st.set_pro(true, Some("2027-01-03T17:15:00.000Z".into()));
+        assert_eq!(st.pro_line().as_deref(), Some("Pro until 4 Jan 2027"));
+        // Pro with no end date.
+        st.set_pro(true, None);
+        assert_eq!(st.pro_line().as_deref(), Some("Studio Pro"));
     }
 }

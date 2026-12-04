@@ -1163,6 +1163,7 @@ impl App {
                 if !self.hovering {
                     self.hovering = true;
                     self.collapse_due = false;
+                    self.pro_back();
                     unsafe {
                         let mut tme = TRACKMOUSEEVENT { cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: self.hwnd, dwHoverTime: 0 };
                         let _ = TrackMouseEvent(&mut tme);
@@ -1648,10 +1649,16 @@ impl App {
             }
             // A double-click on an empty part doesn't maximize it.
             WM_NCLBUTTONDBLCLK => Some(LRESULT(0)),
+            // In front again (a click on it, Alt+Tab back from the browser).
+            WM_ACTIVATE if (wp.0 & 0xffff) as u32 != WA_INACTIVE => {
+                self.pro_back();
+                None
+            }
             WM_MOUSEMOVE => {
                 let (x, y) = xy(lp);
                 let p = w.mouse_dip(x, y);
-                if !w.tracking {
+                let entered = !w.tracking;
+                if entered {
                     w.tracking = true;
                     unsafe {
                         let mut tme = TRACKMOUSEEVENT { cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: hwnd, dwHoverTime: 0 };
@@ -1659,7 +1666,11 @@ impl App {
                     }
                 }
                 // Drawn again only when what's under the pointer changes.
-                if w.view.hover(p) {
+                let hover = w.view.hover(p);
+                if entered {
+                    self.pro_back();
+                }
+                if hover {
                     self.paint_settings(deferred);
                 }
                 Some(LRESULT(0))
@@ -2101,7 +2112,7 @@ impl App {
                 self.st.oyenza.agenda_state = crate::state::AgendaState::Unavailable;
             }
             OyenzaEvent::DayFailed => self.st.oyenza.agenda_state = crate::state::AgendaState::Failed,
-            OyenzaEvent::Pro(pro) => self.st.oyenza.pro = Some(pro),
+            OyenzaEvent::Pro { pro, until } => self.st.set_pro(pro, until),
             // Steps asked for before Health was switched off stay out.
             OyenzaEvent::Health(next) if self.st.health_on() => {
                 if let Some(steps) = self.st.take_health(next) {
@@ -2154,6 +2165,16 @@ impl App {
     /// the Add-ons page to open (`pages::addons::pro_wanted`).
     fn ask_pro(&self) {
         if pages::addons::pro_wanted(&self.st) {
+            self.oyenza(OyenzaCmd::CheckPro);
+        }
+    }
+
+    /// The pointer is back on the island, or the Settings window in front
+    /// again, after the account's page was opened from here: whether a
+    /// voucher used there has turned Pro on (`AppState::pro_awaited`; the
+    /// service spaces the asks). Otherwise nothing is asked.
+    fn pro_back(&self) {
+        if self.st.pro_awaited() {
             self.oyenza(OyenzaCmd::CheckPro);
         }
     }
@@ -4893,6 +4914,11 @@ impl App {
                 Command::Collapse => self.collapse(),
                 Command::Play(s) => services::sound::play(s),
                 Command::OpenUrl(u) => shell::open(&u),
+                Command::OpenAccount => {
+                    shell::open(poni_core::oyenza::ACCOUNT_PAGE);
+                    self.st.await_pro();
+                    self.oyenza(OyenzaCmd::AccountOpened);
+                }
                 Command::Update => self.update_now(),
                 Command::CheckForUpdates => self.check_for_updates(),
                 Command::InstallOnNextStart => {

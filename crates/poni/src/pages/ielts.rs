@@ -50,6 +50,9 @@ const DISCLAIMER: &str = "IELTS\u{ae} is a trademark of the IELTS partners. Not 
 /// Microphone, or System Settings › Privacy & Security › Microphone.
 const MIC_SETTINGS: &str =
     if cfg!(target_os = "macos") { "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone" } else { "ms-settings:privacy-microphone" };
+/// The button that opens the account's page, where a voucher is used, in
+/// this page's Indonesian (the words that page puts over its voucher box).
+const VOUCHER: &str = "Punya voucher?";
 const SIGN_IN_TITLE: &str = "Latihan IELTS Speaking bareng Oyen";
 const SIGN_IN_BODY: &str = "Oyen jadi examiner IELTS kamu: nanya Part 1 sampai 3, dengerin jawabanmu, kasih band score, terus nge-roast. Masuk ke Oyenza dulu buat mulai.";
 
@@ -484,6 +487,10 @@ fn draw_stuck(ui: &mut Ui, st: &mut AppState, left: Rect, right: Rect) {
         let label = if p.retryable() { "Coba lagi" } else { "Mulai lagi" };
         if button(ui, "ielts.retry", label, None, PillStyle::Primary(ACCENT)) {
             st.cmd(Command::Ielts(IeltsCmd::Retry));
+        }
+        // No Studio Pro: the account's page in the browser, where a voucher is used.
+        if p == Problem::ProRequired && button(ui, "ielts.voucher", VOUCHER, Some(Icon::Open), PillStyle::Neutral) {
+            st.cmd(Command::OpenAccount);
         }
     }
     if button(ui, "ielts.quit", "Udahan", None, PillStyle::Utility) {

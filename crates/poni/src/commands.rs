@@ -69,6 +69,10 @@ pub enum OyenzaCmd {
     /// A Pro add-on's page, or Add-ons, opened: whether the account has
     /// Studio Pro, now (unless just asked).
     CheckPro,
+    /// The account's page was opened from here: for a while the next looks
+    /// at Pro come closer together (`oyenza::PRO_BACK_GAP_S`), so Pro shows
+    /// soon after a voucher was used there.
+    AccountOpened,
 }
 
 /// Requests for Notifications (`services::notifications`).
@@ -207,6 +211,10 @@ pub enum Command {
     Play(Sound),
     /// Open a URL in the default browser.
     OpenUrl(String),
+    /// Open the account's page in the browser (`oyenza::ACCOUNT_PAGE`: its
+    /// plans, and where a voucher is used), and ask about Pro again as the
+    /// person comes back.
+    OpenAccount,
     /// Update to the version the update file offers: install it (Windows,
     /// once its Setup is downloaded), or its release page or DMG.
     Update,
