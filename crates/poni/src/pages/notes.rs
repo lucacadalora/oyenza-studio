@@ -220,7 +220,7 @@ fn draw_idle(ui: &mut Ui, st: &mut AppState, r: Rect) {
     if ui.pill(wid("notes.live"), Rect::new(r.x, y + 8.0, w, PILL_SMALL), label, on.then_some(Icon::Check), style).clicked {
         st.cmd(Command::Notes(NotesCmd::Live(!on)));
     }
-    let says = "See the words as people talk. The sound goes to Soniox during the meeting.";
+    let says = "See the words as people talk. The sound goes to a speech service during the meeting.";
     let cap = TextStyle::caption().color(palette::TEXT_FAINT).wrap().top();
     ui.c.text(says, Rect::new(r.x + w + 10.0, y + 7.0, (r.w - w - 10.0).max(0.0), 32.0), &cap);
     let y = y + 8.0 + PILL_SMALL;
