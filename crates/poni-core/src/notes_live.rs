@@ -320,13 +320,20 @@ impl Live {
         out
     }
 
-    /// The last few turns as the page shows them (no names), the grey
-    /// words at the end of the last.
+    /// The last few turns as the page shows them, the grey words at the
+    /// end of the last. A turn starts with its "Speaker N:" when the voice
+    /// is not the one of the turn above it (the first shown always has it),
+    /// the same label the saved note's transcript carries.
     pub fn shown(&self) -> Shown {
         let mut lines = self.lines();
         let mut grey: String = self.grey.iter().map(|w| w.text.as_str()).collect();
         grey = grey.split_whitespace().collect::<Vec<_>>().join(" ");
-        let turns = lines.split_off(lines.len().saturating_sub(SHOWN_TURNS)).into_iter().map(|l| tail(&l.text, SHOWN_CHARS)).collect();
+        let last = lines.split_off(lines.len().saturating_sub(SHOWN_TURNS));
+        let mut turns = Vec::with_capacity(last.len());
+        for (i, l) in last.iter().enumerate() {
+            let text = tail(&l.text, SHOWN_CHARS);
+            turns.push(if i == 0 || last[i - 1].who != l.who { format!("{}: {text}", l.who) } else { text });
+        }
         Shown { turns, grey: tail(&grey, SHOWN_CHARS) }
     }
 }
@@ -444,7 +451,7 @@ mod tests {
         let c = l.changes;
         l.take(&msg(vec![tok("halo", 0, 300, true, "1"), tok(" se", 300, 400, false, "1")], 300));
         assert_eq!(l.lines(), vec![Line { t: 0.0, who: "Speaker 1".into(), text: "halo".into() }]);
-        assert_eq!(l.shown(), Shown { turns: vec!["halo".into()], grey: "se".into() });
+        assert_eq!(l.shown(), Shown { turns: vec!["Speaker 1: halo".into()], grey: "se".into() });
         assert!(l.changes > c);
         l.take(&msg(vec![tok("<end>", 400, 400, true, "1")], 400));
         assert_eq!(l.done.len(), 1, "markers are not words");
@@ -461,6 +468,14 @@ mod tests {
         l.take(&msg(vec![tok(" dua", 0, 400, true, "1")], 400));
         assert_eq!((l.done[1].start, l.done[1].end, l.done[1].who), (500, 900, 2));
         assert_eq!(l.lines().iter().map(|x| x.who.as_str()).collect::<Vec<_>>(), ["Speaker 1", "Speaker 2"]);
+    }
+
+    #[test]
+    fn a_shown_turn_names_its_speaker_when_the_voice_changes() {
+        let mut l = Live::default();
+        l.take(&msg(vec![tok("halo", 0, 400, true, "1"), tok(" ya", 5_000, 5_400, true, "1"), tok(" oke", 5_500, 5_900, true, "2"), tok(" sip", 6_000, 6_300, true, "1")], 6_300));
+        // The same voice after a pause: a new line, no label again.
+        assert_eq!(l.shown().turns, ["Speaker 1: halo", "ya", "Speaker 2: oke", "Speaker 1: sip"]);
     }
 
     #[test]

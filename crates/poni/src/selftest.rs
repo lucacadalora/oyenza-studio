@@ -936,13 +936,13 @@ fn seed_notes(st: &mut AppState, scene: Scene, now: f64) {
 
 /// A made-up meeting's live words, as on the Mac (`mac/render.rs`): three
 /// turns about a launch, in Indonesian and English, and the words that may
-/// still change (grey) at the end of the last. No names.
+/// still change (grey) at the end of the last. Speaker labels, no names.
 fn live_words() -> poni_core::notes_live::Shown {
     poni_core::notes_live::Shown {
         turns: vec![
-            "Jadi rilisnya hari Jumat, ya? Undangannya sudah dikirim.".into(),
-            "Oke. I'll send the deck to the team by Thursday.".into(),
-            "Satu lagi, soal halaman harga,".into(),
+            "Speaker 1: Jadi rilisnya hari Jumat, ya? Undangannya sudah dikirim.".into(),
+            "Speaker 2: Oke. I'll send the deck to the team by Thursday.".into(),
+            "Speaker 1: Satu lagi, soal halaman harga,".into(),
         ],
         grey: "kita perlu cek".into(),
     }
