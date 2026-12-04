@@ -397,6 +397,8 @@ pub struct Taker {
     /// (None: not on for this meeting), and the last of them.
     pub live: Option<crate::notes_live::State>,
     pub words: crate::notes_live::Shown,
+    /// A question to Oyen while he listens (catch me up), and its answer.
+    pub ask: crate::notes_ask::Ask,
 }
 
 impl Taker {
@@ -425,7 +427,7 @@ impl Taker {
     pub fn started(&mut self, now: f64, mic: bool, pc: bool) {
         self.phase = Phase::Listening { since: now };
         (self.mic_on, self.pc_on, self.mic, self.pc, self.secs) = (mic, pc, 0.0, 0.0, 0.0);
-        (self.live, self.words) = (None, Default::default());
+        (self.live, self.words, self.ask) = (None, Default::default(), Default::default());
     }
 
     /// Stopped with `parts` parts of `secs` seconds: on their way up.
@@ -433,7 +435,7 @@ impl Taker {
         self.secs = secs;
         self.phase = Phase::Sending { sent: 0, parts };
         (self.mic, self.pc) = (0.0, 0.0);
-        (self.live, self.words) = (None, Default::default());
+        (self.live, self.words, self.ask) = (None, Default::default(), Default::default());
     }
 
     pub fn reply(&mut self, r: Reply, now: f64) {
@@ -454,14 +456,14 @@ impl Taker {
     pub fn failed(&mut self, p: Problem) {
         self.phase = Phase::Failed(p);
         (self.mic, self.pc) = (0.0, 0.0);
-        (self.live, self.words) = (None, Default::default());
+        (self.live, self.words, self.ask) = (None, Default::default(), Default::default());
     }
 
     /// Back to Take notes (after the notes, or a recording thrown away).
     pub fn reset(&mut self) {
         self.phase = Phase::Idle;
         (self.mic, self.pc, self.secs) = (0.0, 0.0, 0.0);
-        (self.live, self.words) = (None, Default::default());
+        (self.live, self.words, self.ask) = (None, Default::default(), Default::default());
     }
 }
 

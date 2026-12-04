@@ -899,12 +899,13 @@ fn seed_notes(st: &mut AppState, scene: Scene, now: f64) {
     st.notes = Taker::default();
     st.ui.notes_kept = false;
     st.ui.notes_note = None;
+    st.ui.notes_page = Default::default();
     // Studio Pro, as the server would say: on for the notes' and IELTS' own scenes.
     if st.oyenza.link != crate::state::OyenzaLink::Off {
         st.oyenza.pro = Some(matches!(scene.page(), Some(PageKind::Notes | PageKind::Ielts)) && scene != Scene::NotesPro);
     }
     // Live words: the person's switch, on in its own scenes only.
-    st.settings.notes_live = matches!(scene, Scene::NotesLive | Scene::NotesLiveAgain | Scene::NotesLiveSwitch);
+    st.settings.notes_live = matches!(scene, Scene::NotesLive | Scene::NotesLiveAgain | Scene::NotesLiveSwitch | Scene::NotesAnswer);
     match scene {
         Scene::Page(PageKind::Notes) | Scene::NotesLiveSwitch => st.notes.last = Some(sample_notes()),
         Scene::NotesListening | Scene::NotesActivity => {
@@ -912,14 +913,24 @@ fn seed_notes(st: &mut AppState, scene: Scene, now: f64) {
             st.notes.started(now - secs, true, true);
             (st.notes.mic, st.notes.pc) = (0.32, 0.55);
         }
-        Scene::NotesLive | Scene::NotesLiveAgain => {
+        Scene::NotesLibrary => {
+            // All notes, opened on a made-up folder: nothing is read from disk.
+            st.notes.last = Some(sample_notes());
+            st.ui.notes_page.library = true;
+            st.ui.notes_page.list = crate::pages::notes::picture_library(&st.local);
+        }
+        Scene::NotesLive | Scene::NotesLiveAgain | Scene::NotesAnswer => {
             use poni_core::notes_live::State as LiveState;
             st.notes.started(now - 187.5, true, true);
             (st.notes.mic, st.notes.pc) = (0.32, 0.55);
             // After `started`, which clears them: the words on, or their
             // line down with the words kept. No line is opened.
-            st.notes.live = Some(if scene == Scene::NotesLive { LiveState::On } else { LiveState::Again });
+            st.notes.live = Some(if scene == Scene::NotesLiveAgain { LiveState::Again } else { LiveState::On });
             st.notes.words = live_words();
+            // Catch me up, answered: his lines where the words were.
+            if scene == Scene::NotesAnswer {
+                st.notes.ask = crate::pages::notes::picture_answer();
+            }
         }
         Scene::NotesWriting => {
             st.notes.stopped(4, 1834.0);
@@ -1297,6 +1308,11 @@ enum Scene {
     NotesLiveAgain,
     /// Meeting notes before a meeting, the person's Live words switch on.
     NotesLiveSwitch,
+    /// Meeting notes' All notes: eight made-up meetings, newest first.
+    NotesLibrary,
+    /// Meeting notes with Live words, Catch me up answered: Oyen's lines
+    /// where the words were, 3:07 in.
+    NotesAnswer,
     /// The Add-ons page signed out where the Downloader is offered, its
     /// tools in place from before: the Downloader and Notifications stay
     /// off, each saying "Sign in with your Oyenza account".
@@ -1420,7 +1436,7 @@ const SAMPLE_SCRIPT: &str = "Hi everyone, this one takes two minutes. Today I'll
 Drop any file on the island and it waits on the Shelf. Press the phone button, scan the code, and the file is on your phone. \
 No cable, no account, nothing to install on the phone.\n\nThat's it. Thanks for watching.";
 
-const SCENES: [Scene; 147] = [
+const SCENES: [Scene; 149] = [
     Scene::IdleClock,
     Scene::IdleEyes,
     Scene::Media,
@@ -1621,6 +1637,11 @@ const SCENES: [Scene; 147] = [
     Scene::NotesLive,
     Scene::NotesLiveAgain,
     Scene::NotesLiveSwitch,
+    // Meeting notes' list of saved notes and a catch-up's answer, both made
+    // up (`pages::notes::picture_library`, `picture_answer`): nothing is read
+    // from disk and nothing is asked.
+    Scene::NotesLibrary,
+    Scene::NotesAnswer,
 ];
 
 impl Scene {
@@ -1741,6 +1762,8 @@ impl Scene {
             Scene::NotesLive => "page-notes-live".into(),
             Scene::NotesLiveAgain => "page-notes-live-again".into(),
             Scene::NotesLiveSwitch => "page-notes-live-switch".into(),
+            Scene::NotesLibrary => "page-notes-library".into(),
+            Scene::NotesAnswer => "page-notes-answer".into(),
             Scene::AddonsPro => "page-addons-pro".into(),
             Scene::AddonsAbout => "page-addons-about".into(),
             Scene::PrayerMuhammadiyah => "page-prayer-muhammadiyah".into(),
@@ -1797,7 +1820,7 @@ impl Scene {
             Scene::IeltsSignedOut | Scene::IeltsTalking | Scene::IeltsRecording | Scene::IeltsCueCard | Scene::IeltsResult | Scene::IeltsMicDenied => {
                 Some(PageKind::Ielts)
             }
-            Scene::NotesListening | Scene::NotesWriting | Scene::NotesReady | Scene::NotesPro | Scene::NotesLive | Scene::NotesLiveAgain | Scene::NotesLiveSwitch => {
+            Scene::NotesListening | Scene::NotesWriting | Scene::NotesReady | Scene::NotesPro | Scene::NotesLive | Scene::NotesLiveAgain | Scene::NotesLiveSwitch | Scene::NotesLibrary | Scene::NotesAnswer => {
                 Some(PageKind::Notes)
             }
             Scene::IslandOpenAtEdge => Some(PageKind::Media),
@@ -1897,6 +1920,8 @@ impl Scene {
                 | Scene::NotesLive
                 | Scene::NotesLiveAgain
                 | Scene::NotesLiveSwitch
+                | Scene::NotesLibrary
+                | Scene::NotesAnswer
         )
     }
 

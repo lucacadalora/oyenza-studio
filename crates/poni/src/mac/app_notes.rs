@@ -22,6 +22,9 @@ impl App {
         if let Some((state, words)) = self.notes_live.as_mut().and_then(|l| l.changed()) {
             (self.st.notes.live, self.st.notes.words) = (Some(state), words);
         }
+        if let Some(ask) = self.notes_live.as_mut().and_then(|l| l.asked()) {
+            self.st.notes.ask = ask;
+        }
     }
 
     /// A press on the Notes page.
@@ -59,6 +62,58 @@ impl App {
                     services::clipboard::set_text(&md);
                     self.st.ui.notes_note = Some(("Copied".into(), now + 2.0));
                 }
+            }
+            NotesCmd::Ask | NotesCmd::CatchUp => {
+                use poni_core::notes_ask::{tidy, Ask, Problem as NoAnswer};
+                let question = if c == NotesCmd::Ask { tidy(&std::mem::take(&mut self.st.ui.notes_page.ask)) } else { String::new() };
+                self.st.ui.notes_page.answer_scroll = 0.0;
+                // The live words' worker answers; without one (they stopped for this meeting) there is nothing to read back.
+                if !self.notes_live.as_ref().is_some_and(|l| l.ask(&question)) {
+                    self.st.notes.ask = Ask::Failed { question, why: NoAnswer::NotOffered };
+                }
+            }
+            NotesCmd::AskClose => {
+                if let Some(l) = &self.notes_live {
+                    l.ask_close();
+                }
+                self.st.notes.ask = Default::default();
+            }
+            NotesCmd::AskCopy => {
+                if let Some(text) = self.st.notes.ask.text() {
+                    services::clipboard::set_text(&text);
+                    self.st.ui.notes_note = Some(("Copied".into(), now + 2.0));
+                }
+            }
+            NotesCmd::Library(true) => self.st.ui.notes_page.open(),
+            NotesCmd::Library(false) => self.st.ui.notes_page.close(),
+            NotesCmd::OpenAt(i) => {
+                if let Some(e) = self.st.ui.notes_page.at(i) {
+                    services::open(&e.file);
+                }
+            }
+            NotesCmd::RevealAt(i) => {
+                if let Some(e) = self.st.ui.notes_page.at(i) {
+                    services::reveal(&e.file);
+                }
+            }
+            NotesCmd::CopyAt(i) => {
+                if let Some(md) = self.st.ui.notes_page.at(i).and_then(services::notes::library_copy) {
+                    services::clipboard::set_text(&md);
+                    self.st.ui.notes_note = Some(("Copied".into(), now + 2.0));
+                }
+            }
+            NotesCmd::RenameAt(i) => {
+                self.st.ui.notes_page.rename(i);
+                crate::pages::notes::forget_gone(&mut self.st);
+            }
+            NotesCmd::DeleteAt(i) => {
+                if let Some(file) = self.st.ui.notes_page.at(i).map(|e| e.file.clone()) {
+                    if services::trash(&file) {
+                        pinfo!("notes: a saved meeting went to the Trash");
+                    }
+                }
+                self.st.ui.notes_page.reload();
+                crate::pages::notes::forget_gone(&mut self.st);
             }
         }
     }

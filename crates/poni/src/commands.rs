@@ -164,6 +164,24 @@ pub enum NotesCmd {
     /// The Live words switch: words on the page while people talk (the
     /// meeting's sound goes to Soniox during it), from the next meeting.
     Live(bool),
+    /// Ask Oyen about the meeting so far, while he listens with live words:
+    /// what is typed on the page (`NotesUi::ask`; nothing typed: catch me up).
+    Ask,
+    /// Catch me up, whatever is typed.
+    CatchUp,
+    /// Back to the live words, and the answer onto the clipboard.
+    AskClose,
+    AskCopy,
+    /// The notes saved so far, as a list: open it (the folder is read) or close it.
+    Library(bool),
+    /// A row of that list, by its place in `NotesUi::list`: open its file,
+    /// copy its notes, show it in its folder, give it the title typed
+    /// (`NotesUi::renaming`), or move it to the bin.
+    OpenAt(u16),
+    CopyAt(u16),
+    RevealAt(u16),
+    RenameAt(u16),
+    DeleteAt(u16),
 }
 
 #[derive(Clone, Debug, PartialEq)]

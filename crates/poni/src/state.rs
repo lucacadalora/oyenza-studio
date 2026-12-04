@@ -377,6 +377,8 @@ pub struct PageUiState {
     pub notes_saved_at: f64,
     pub notes_note: Option<(String, f64)>,
     pub notes_kept: bool,
+    /// The Notes page's list of saved notes, and the question being typed.
+    pub notes_page: crate::pages::notes::NotesUi,
     /// The Pro add-on whose "what it does" page shows on the Add-ons page.
     pub addon_about: Option<&'static str>,
 }

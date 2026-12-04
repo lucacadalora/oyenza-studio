@@ -298,7 +298,19 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect);  // draw + handle input
   each an IOProc feeding a queue `poni_core::ielts::Downmix` turns into
   16 kHz mono; `mac/app_notes.rs` is the app's side, as `mac/app_ielts.rs`
   is the IELTS coach's (`mac/services/mic.rs` and `voice.rs`: AVAudioRecorder
-  and NSSound).
+  and NSSound). All notes, on the page before a meeting, is the notes
+  folder as a list (`poni_core::notes_library`: a file's name and first two
+  lines are its row; `services::notes::library` reads them when the list
+  opens or a row changes, never at rest; `NotesUi` in `st.ui.notes_page`
+  holds it while it shows): search, open, copy, show in folder, a new
+  title (`library_rename`: the file's first line and its name, the date
+  kept) and the bin (`shell::trash`, `mac/services.rs` `trash`). While Oyen
+  listens with live words, the page can ask him about the meeting so far
+  (`poni_core::notes_ask`): the live words' worker hands its final words
+  and the question to a `studio-notes-ask` thread that lives for the one
+  call (`POST /island/notes/:id/ask`), and the answer lands on the worker's
+  board for the page (`LiveWords::asked`); the line and the recording are
+  never held up, and nothing of it is kept.
 * Timed page changes (an Undo pill lapsing) report their deadline through
   `pages::next_wake` so the app wakes exactly then instead of polling.
   `st.accent` = Windows accent (lightened); `st.media_accent()` = album-art colour.
