@@ -695,3 +695,8 @@ job_id,step,run_id,attempt,started_at,branch,workflow,release,file
 143959683926,Fetch the release to upgrade from,47019733099,1,2026-12-03T02:30:24Z,notes-live/release-0.2.31,ci.yml,v0.1.1,Poni-Setup-0.1.1.exe
 143960331559,Fetch the release to upgrade from,47019777439,1,2026-12-03T02:31:45Z,main,ci.yml,v0.1.1,Poni-Setup-0.1.1.exe
 143960691847,Fetch the release to upgrade from,47019802707,1,2026-12-03T02:32:31Z,v0.2.31,ci.yml,v0.1.1,Poni-Setup-0.1.1.exe
+144798052441,Fetch the release to upgrade from,47259799570,1,2026-12-04T03:35:57Z,notes-live-speakers,ci.yml,v0.1.1,Poni-Setup-0.1.1.exe
+144803407701,Fetch the release to upgrade from,47261382901,1,2026-12-04T03:49:21Z,notes-live-speakers,ci.yml,v0.1.1,Poni-Setup-0.1.1.exe
+144812050986,Fetch the release to upgrade from,47264097022,1,2026-12-04T04:10:47Z,main,ci.yml,v0.1.1,Poni-Setup-0.1.1.exe
+144812432848,Fetch the release to upgrade from,47264104344,1,2026-12-04T04:11:41Z,v0.2.32,ci.yml,v0.1.1,Poni-Setup-0.1.1.exe
+144845375784,Fetch the release to upgrade from,47274170439,1,2026-12-04T05:33:06Z,notes-live-wording,ci.yml,v0.1.1,Poni-Setup-0.1.1.exe
