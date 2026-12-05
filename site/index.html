@@ -305,14 +305,12 @@ main { container-type: inline-size; }
 .news-visual { position: relative; display: grid; place-items: center; height: 240px; margin-bottom: 14px; overflow: hidden; background: #f4d2b8 url("assets/wall/morning.jpg") center 40% / cover no-repeat; }
 .news-visual > img { width: auto; height: auto; max-width: 88%; max-height: 74%; filter: drop-shadow(0 16px 28px rgba(0, 0, 0, 0.32)); }
 /* Diorama's resting pill, 190 DIP long. In the 0.2.29 card at twice its size (each art pixel two, four on sharper
-   screens), at rest and then with the glass ball held halfway; in the 0.2.27 card at its own size, at four moments
-   of a day. Every picture keeps the gap the pill floats in above it, so the rows part by themselves and the block's
-   own bottom padding centres it. */
-.dio-pair, .dio-stack { display: grid; padding-bottom: 12px; }
+   screens), at rest and then with the glass ball held halfway. Every picture keeps the gap the pill floats in above
+   it, so the rows part by themselves and the block's own bottom padding centres it. */
+.dio-pair { display: grid; padding-bottom: 12px; }
 .dio-pair { grid-template-columns: 380px; }
-.dio-stack { grid-template-columns: 190px; padding-bottom: 8px; }
-.dio-pair img, .dio-stack img, .dio-day img { width: 100%; height: auto; }
-.dio-pair img, .dio-stack img, .dio-day img, .dio-strip img, .dio-look img { filter: drop-shadow(0 5px 9px rgba(40, 30, 10, 0.3)); }
+.dio-pair img, .dio-day img { width: 100%; height: auto; }
+.dio-pair img, .dio-day img, .dio-strip img, .dio-look img { filter: drop-shadow(0 5px 9px rgba(40, 30, 10, 0.3)); }
 /* The glass ball held halfway (slide.webp), a hand on it as the pointer shows there: the fingertip low on the ball,
    a little right of its middle. The hand is 20x24 DIP, so 40x48 on a picture at twice the pill's size. */
 .dio-held { position: relative; display: block; }
@@ -656,6 +654,8 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
   .news-tile.shot { padding: 0 0 26px; }
   .news-tile.shot > p { padding: 0 24px; }
   .news-visual { height: 200px; }
+  /* The voucher card, one column wide: at most 650px of picture, so the row of buttons shows whole. */
+  .news-visual.top.left.buttons > img { width: min(150%, 650px); }
   .ctx-menu { top: 14%; }
   .browser-ctl { display: none; }
   .browser-isl { right: 8px; }
@@ -806,7 +806,7 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
     <div class="side-sec">
       <p class="side-group">Overview</p>
       <a class="side-item" href="#top" data-k="home start download hero notch island"><i class="ic" style="--c:#1d1d1f"><svg class="ico"><use href="#i-screen"/></svg></i><span>A living notch</span></a>
-      <a class="side-item" href="#new" data-k="new release 0.2.32 latest changes speaker labels speaker 1 speaker 2 who is speaking who said what voices 0.2.31 live words meeting notes words as people talk live transcript transcription real-time realtime captions soniox speech-to-text notes page switch 0.2.30 caffeine coffee kopi espresso americano latte cappuccino flat white mocha es kopi susu shots beans arabica blend robusta decaf kopi tubruk instant sachet filter cold brew tea green tea energy drink cola your own mg last call bedtime sleep reminder half-life day limit 0.2.29 slide the glass ball drag hand day night switch sunset dusk diorama long pill as long as a notch lamp post bushes fence whole island matches frame cream indigo open card notices 0.2.28 prayer times kemenag muhammadiyah khgt kalender hijriah global tunggal hijri date tanggal hijriah majelis tarjih subuh 18 isbat ramadan syawal 0.2.27 diorama fifth look theme pixel art house tree cat sky day night dawn golden hour sunset sunrise moon stars glass ball resting pill see what pro brings studio pro add-ons every pro feature ai usage claude ultra 10x max 20x clearer adzan azan athan adhan prayer times sound recording antigravity agy ai tab mac top bar mydockfinder menu bar over notifications store tabs phone drop double tap zoom move the island drag along the top edge left right side browser tabs out of the way centre center mac macbook notch pill menu bar settings in the island againgear advanced settings window island closes update in version row check now settings window glides smooth motion 144 fps 120 hz promotion slide switches highlight trackpad scroll reduce motion downloader progress youtube puzzle solving meeting notes mac downloader video sound studio pro settings window gear every setting one place sidebar light dark mode mac window title bar meeting notes record call transcript summary action items pro ai tab usage codex claude code opencode go gemini cursor copilot kimi glm minimax openrouter limits plans resets heads-up tabs hide switch off music today shelf tasks focus prayer countdown ok lyrics come back steps two hours notifications whatsapp telegram mac signed developer id notarized checked by apple opens open anyway gone privacy security permissions once more right click menu stays open island stays open always looks for new versions version check now bluetooth pop-ups headphones speakers paired quiet connected disconnected check for updates every hour check now update available stays lyrics bar zen firefox stocks prices fixed getting prices mac updates install in place ihsg idx saham watchlist chart oyenza.trade today five weeks week ahead schedule month grid dots allow turn on prayer times anywhere world city mac youtube spotify browser now playing pill notch oyen oyenza tab system health add-ons clipboard history gone today your day google calendar gmail meeting join flights bills clipboard add-on touch screen tablet taps tap through notch eyes hide and seek macbook camera update available new version install now next start updater mac installer dmg window steps health oyenza sign in mac headphones full screen power island stays maximized windows sing along romaji lyrics mac prayer script reader teleprompter games power"><i class="ic" style="--c:#bf4800"><svg class="ico"><use href="#i-spark"/></svg></i><span>New in 0.2.30</span></a>
+      <a class="side-item" href="#new" data-k="new release 0.2.33 latest changes voucher have a voucher use a voucher studio pro account page oyenza.com universe pro until the day pro ends without a restart see studio pro 0.2.32 speaker labels speaker 1 speaker 2 who is speaking who said what voices 0.2.31 live words meeting notes words as people talk live transcript transcription real-time realtime captions soniox speech-to-text notes page switch 0.2.30 caffeine coffee kopi espresso americano latte cappuccino flat white mocha es kopi susu shots beans arabica blend robusta decaf kopi tubruk instant sachet filter cold brew tea green tea energy drink cola your own mg last call bedtime sleep reminder half-life day limit 0.2.29 slide the glass ball drag hand day night switch sunset dusk diorama long pill as long as a notch lamp post bushes fence whole island matches frame cream indigo open card notices 0.2.28 prayer times kemenag muhammadiyah khgt kalender hijriah global tunggal hijri date tanggal hijriah majelis tarjih subuh 18 isbat ramadan syawal 0.2.27 diorama fifth look theme pixel art house tree cat sky day night dawn golden hour sunset sunrise moon stars glass ball resting pill see what pro brings studio pro add-ons every pro feature ai usage claude ultra 10x max 20x clearer adzan azan athan adhan prayer times sound recording antigravity agy ai tab mac top bar mydockfinder menu bar over notifications store tabs phone drop double tap zoom move the island drag along the top edge left right side browser tabs out of the way centre center mac macbook notch pill menu bar settings in the island againgear advanced settings window island closes update in version row check now settings window glides smooth motion 144 fps 120 hz promotion slide switches highlight trackpad scroll reduce motion downloader progress youtube puzzle solving meeting notes mac downloader video sound studio pro settings window gear every setting one place sidebar light dark mode mac window title bar meeting notes record call transcript summary action items pro ai tab usage codex claude code opencode go gemini cursor copilot kimi glm minimax openrouter limits plans resets heads-up tabs hide switch off music today shelf tasks focus prayer countdown ok lyrics come back steps two hours notifications whatsapp telegram mac signed developer id notarized checked by apple opens open anyway gone privacy security permissions once more right click menu stays open island stays open always looks for new versions version check now bluetooth pop-ups headphones speakers paired quiet connected disconnected check for updates every hour check now update available stays lyrics bar zen firefox stocks prices fixed getting prices mac updates install in place ihsg idx saham watchlist chart oyenza.trade today five weeks week ahead schedule month grid dots allow turn on prayer times anywhere world city mac youtube spotify browser now playing pill notch oyen oyenza tab system health add-ons clipboard history gone today your day google calendar gmail meeting join flights bills clipboard add-on touch screen tablet taps tap through notch eyes hide and seek macbook camera update available new version install now next start updater mac installer dmg window steps health oyenza sign in mac headphones full screen power island stays maximized windows sing along romaji lyrics mac prayer script reader teleprompter games power"><i class="ic" style="--c:#bf4800"><svg class="ico"><use href="#i-spark"/></svg></i><span>New in 0.2.33</span></a>
       <a class="side-item" href="#highlights" data-k="best gallery overview"><i class="ic" style="--c:#ff9f0a"><svg class="ico"><use href="#i-spark"/></svg></i><span>Highlights</span></a>
       <a class="side-item" href="#features" data-k="rest idle music timer volume charging headphones bluetooth money clock eyes prayer countdown"><i class="ic" style="--c:#636366"><svg class="ico"><use href="#i-island"/></svg></i><span>While it rests</span></a>
     </div>
@@ -907,9 +907,9 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
           <div class="hero-copy">
             <h1 class="t-hero-eyebrow">Oyenza Studio</h1>
             <p class="t-hero">A living notch.</p>
-            <a class="t-avail" href="#new">New in 0.2.32: Live words now show who is speaking, in Meeting notes.</a>
+            <a class="t-avail" href="#new">New in 0.2.33: Have a voucher? Every Pro feature in Studio now opens the page where you use it.</a>
             <div class="buybox">
-              <div><b>Free for Windows and Mac</b><span class="fine">Open source · Windows <span data-release="size">3.3&nbsp;MB</span> · Mac <span data-release="mac-size">6.3&nbsp;MB</span> · <a class="notes" data-release="notes" href="https://github.com/lucacadalora/oyenza-studio/releases/latest">What's new in <span data-release="version">0.2.32</span></a></span></div>
+              <div><b>Free for Windows and Mac</b><span class="fine">Open source · Windows <span data-release="size">3.3&nbsp;MB</span> · Mac <span data-release="mac-size">6.3&nbsp;MB</span> · <a class="notes" data-release="notes" href="https://github.com/lucacadalora/oyenza-studio/releases/latest">What's new in <span data-release="version">0.2.33</span></a></span></div>
               <a class="btn dl-primary" href="https://github.com/lucacadalora/oyenza-studio/releases/latest/download/Oyenza-Studio-Setup.exe"><span class="dl-word">Download</span><span class="send-word">Send to your computer</span></a>
             </div>
             <a class="link hero-other dl-other" data-release="mac-link" href="https://github.com/lucacadalora/oyenza-studio/releases/latest/download/Oyenza-Studio-Mac.dmg">Download for Mac</a>
@@ -929,10 +929,14 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
 
   <section class="sec band" id="new" aria-labelledby="new-title">
     <div class="content head rv">
-      <h2 class="t-l" id="new-title">New in 0.2.32.</h2>
+      <h2 class="t-l" id="new-title">New in 0.2.33.</h2>
       <button class="more" type="button" data-more="m-new">Everything new, release by release<i><svg class="ico"><use href="#i-plus"/></svg></i></button>
     </div>
     <div class="content news">
+      <a class="news-tile shot rv" href="#pricing">
+        <span class="news-visual top left buttons" aria-hidden="true"><img class="look-classic" src="assets/shots/classic/page-addons-about.webp" alt="" width="660" height="332" loading="lazy"><img class="look-oyen" src="assets/shots/oyen/page-addons-about.webp" alt="" width="660" height="332" loading="lazy"></span>
+        <p class="t-card">Have a voucher?</p><p class="t-tile">Wherever Studio says a feature is part of Pro, there is now a Have a voucher? button. It opens your account's page, oyenza.com/universe, where a voucher is used. Back in Studio, Pro shows without a restart, and Add-ons shows the day it ends. Studio Pro is in early access and can't be bought yet.</p>
+      </a>
       <a class="news-tile shot rv" href="#pricing">
         <span class="news-visual top left words" aria-hidden="true"><img class="look-classic" src="assets/shots/classic/page-notes-live.webp" alt="" width="660" height="259" loading="lazy"><img class="look-oyen" src="assets/shots/oyen/page-notes-live.webp" alt="" width="660" height="259" loading="lazy"></span>
         <p class="t-card">Live words, with who is speaking</p><p class="t-tile">Turn on Live words in Meeting notes, and the words show on the Notes page as people talk: finished words in white, words that may still change in grey. New in 0.2.32, each change of voice starts with Speaker 1 or Speaker 2, the same labels your saved notes carry. While it's on, the meeting's sound also streams to Soniox, a speech-to-text service. Studio Pro, on Windows and Mac.</p>
@@ -944,10 +948,6 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
       <a class="news-tile shot rv" href="#prayer">
         <span class="news-visual top left" aria-hidden="true"><img class="look-classic" src="assets/shots/classic/page-prayer-muhammadiyah.webp" alt="" width="660" height="225" loading="lazy"><img class="look-oyen" src="assets/shots/oyen/page-prayer-muhammadiyah.webp" alt="" width="660" height="225" loading="lazy"></span>
         <p class="t-card">Kemenag or Muhammadiyah</p><p class="t-tile">Prayer times can follow Muhammadiyah now: Majelis Tarjih's times and the Kalender Hijriah Global Tunggal (KHGT). Today's Hijri date shows above the arc, by the calendar you pick. Kemenag stays the default.</p>
-      </a>
-      <a class="news-tile shot rv" href="#diorama">
-        <span class="news-visual" aria-hidden="true"><span class="dio-stack"><img src="assets/shots/diorama/dawn.webp" srcset="assets/shots/diorama/dawn.webp 2x, assets/shots/zoom/diorama/dawn.webp 4x" alt="" width="190" height="46" loading="lazy"><img src="assets/shots/diorama/morning.webp" srcset="assets/shots/diorama/morning.webp 2x, assets/shots/zoom/diorama/morning.webp 4x" alt="" width="190" height="46" loading="lazy"><img src="assets/shots/diorama/golden-hour.webp" srcset="assets/shots/diorama/golden-hour.webp 2x, assets/shots/zoom/diorama/golden-hour.webp 4x" alt="" width="190" height="46" loading="lazy"><img src="assets/shots/diorama/night.webp" srcset="assets/shots/diorama/night.webp 2x, assets/shots/zoom/diorama/night.webp 4x" alt="" width="190" height="46" loading="lazy"></span></span>
-        <p class="t-card">Diorama, a fifth look</p><p class="t-tile">The resting pill becomes a small window onto a pixel-art place: a house, a tree and a sky that follows your clock, from dawn through the golden hour to the stars. At sunset a glass ball rolls across, and night falls behind it. On Windows and Mac.</p>
       </a>
       <a class="news-tile shot wide rv" href="#diorama">
         <span class="news-visual" aria-hidden="true"><span class="dio-pair"><img src="assets/shots/diorama/morning.webp" srcset="assets/shots/diorama/morning.webp 1x, assets/shots/zoom/diorama/morning.webp 2x" alt="" width="380" height="92" loading="lazy"><span class="dio-held"><img src="assets/shots/diorama/slide.webp" srcset="assets/shots/diorama/slide.webp 1x, assets/shots/zoom/diorama/slide.webp 2x" alt="" width="380" height="92" loading="lazy"><svg class="dio-hand" viewBox="0 0 20 24"><use href="#i-hand"/></svg></span></span></span>
@@ -2128,6 +2128,10 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
     <h4>New in 0.2.29</h4>
     <ul class="new-list">
       <li><i class="ic" style="--c:#5e5ce6"><svg class="ico"><use href="#i-moon"/></svg></i><span><b>Kemenag or Muhammadiyah in Advanced settings</b>Advanced settings › Prayer times has the choice the Prayer tab has: follow Kemenag or Muhammadiyah (KHGT), for the times and the Hijri dates.</span></li>
+    </ul>
+    <h4>New in 0.2.27</h4>
+    <ul class="new-list">
+      <li><i class="ic" style="--c:#6f9048"><svg class="ico"><use href="#i-diorama"/></svg></i><span><b>Diorama, a fifth look</b>The resting pill becomes a small window onto a pixel-art place: a house, a tree and a sky that follows your clock, from dawn through the golden hour to the stars. At sunset a glass ball rolls across, and night falls behind it. On Windows and Mac.</span></li>
     </ul>
     <h4>New in 0.2.26</h4>
     <ul class="new-list">
