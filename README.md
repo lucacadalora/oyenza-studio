@@ -1,29 +1,29 @@
 <p align="center"><img src="art/oyen-poni-peek.webp" width="260" alt="Oyen peeking over a playing island"></p>
 
-<h1 align="center">23,858 downloads</h1>
+<h1 align="center">24,126 downloads</h1>
 
-<p align="center">of Oyenza Studio for Windows, from GitHub since 24 Oct 2026<br>Latest release, 0.2.33: <b>582</b> · Last 7 days: <b>3,197</b> · <b>188</b> stars on GitHub</p>
+<p align="center">of Oyenza Studio for Windows, from GitHub since 24 Oct 2026<br>Latest release, 0.2.33: <b>843</b> · Last 7 days: <b>3,465</b> · <b>188</b> stars on GitHub</p>
 
-<p align="center"><img src="downloads.svg" width="820" alt="Bar chart of downloads per release: 0.2.33 582, 0.2.32 1,165, 0.2.31 1,191, 0.2.30 3,391, 0.2.29 487, 0.2.28 563, 0.2.27 362, 0.2.26 2,093, 0.2.25 1,495, 0.2.24 683, 0.2.23 1,123, 45 older 10,723; and per day, for the last 30 days"></p>
+<p align="center"><img src="downloads.svg" width="820" alt="Bar chart of downloads per release: 0.2.33 843, 0.2.32 1,167, 0.2.31 1,191, 0.2.30 3,391, 0.2.29 488, 0.2.28 563, 0.2.27 363, 0.2.26 2,093, 0.2.25 1,495, 0.2.24 683, 0.2.23 1,123, 45 older 10,726; and per day, for the last 30 days"></p>
 
 ## Per release
 
 | Release | Published | Download button | Versioned installer | Portable zip | Other files | Total |
 | --- | --- | --: | --: | --: | --: | --: |
-| [0.2.33](https://github.com/lucacadalora/oyenza-studio/releases/tag/v0.2.33) | 5 Dec 2026 | 7 | 495 | 1 | 79 | 582 |
-| [0.2.32](https://github.com/lucacadalora/oyenza-studio/releases/tag/v0.2.32) | 4 Dec 2026 | 32 | 963 | 11 | 159 | 1,165 |
+| [0.2.33](https://github.com/lucacadalora/oyenza-studio/releases/tag/v0.2.33) | 5 Dec 2026 | 13 | 719 | 5 | 106 | 843 |
+| [0.2.32](https://github.com/lucacadalora/oyenza-studio/releases/tag/v0.2.32) | 4 Dec 2026 | 32 | 965 | 11 | 159 | 1,167 |
 | [0.2.31](https://github.com/lucacadalora/oyenza-studio/releases/tag/v0.2.31) | 3 Dec 2026 | 42 | 959 | 10 | 180 | 1,191 |
 | [0.2.30](https://github.com/lucacadalora/oyenza-studio/releases/tag/v0.2.30) | 10 Nov 2026 | 996 | 1,467 | 443 | 485 | 3,391 |
-| [0.2.29](https://github.com/lucacadalora/oyenza-studio/releases/tag/v0.2.29) | 10 Nov 2026 | 33 | 354 | 1 | 99 | 487 |
+| [0.2.29](https://github.com/lucacadalora/oyenza-studio/releases/tag/v0.2.29) | 10 Nov 2026 | 33 | 354 | 2 | 99 | 488 |
 | [0.2.28](https://github.com/lucacadalora/oyenza-studio/releases/tag/v0.2.28) | 10 Nov 2026 | 55 | 393 | 3 | 112 | 563 |
-| [0.2.27](https://github.com/lucacadalora/oyenza-studio/releases/tag/v0.2.27) | 10 Nov 2026 | 30 | 256 | 1 | 75 | 362 |
+| [0.2.27](https://github.com/lucacadalora/oyenza-studio/releases/tag/v0.2.27) | 10 Nov 2026 | 30 | 256 | 2 | 75 | 363 |
 | [0.2.26](https://github.com/lucacadalora/oyenza-studio/releases/tag/v0.2.26) | 5 Nov 2026 | 425 | 1,096 | 307 | 265 | 2,093 |
 | [0.2.25](https://github.com/lucacadalora/oyenza-studio/releases/tag/v0.2.25) | 2 Nov 2026 | 235 | 1,056 | 36 | 168 | 1,495 |
 | [0.2.24](https://github.com/lucacadalora/oyenza-studio/releases/tag/v0.2.24) | 2 Nov 2026 | 53 | 530 | 4 | 96 | 683 |
 | [0.2.23](https://github.com/lucacadalora/oyenza-studio/releases/tag/v0.2.23) | 1 Nov 2026 | 102 | 883 | 34 | 104 | 1,123 |
 | [0.2.22](https://github.com/lucacadalora/oyenza-studio/releases/tag/v0.2.22) | 31 Oct 2026 | 98 | 621 | 16 | 91 | 826 |
 | [0.2.21](https://github.com/lucacadalora/oyenza-studio/releases/tag/v0.2.21) | 30 Oct 2026 | 239 | 853 | 8 | 128 | 1,228 |
-| [0.2.20](https://github.com/lucacadalora/oyenza-studio/releases/tag/v0.2.20) | 29 Oct 2026 | 42 | 338 | 5 | 41 | 426 |
+| [0.2.20](https://github.com/lucacadalora/oyenza-studio/releases/tag/v0.2.20) | 29 Oct 2026 | 42 | 338 | 5 | 42 | 427 |
 | [0.2.19](https://github.com/lucacadalora/oyenza-studio/releases/tag/v0.2.19) | 29 Oct 2026 | 54 | 427 | 6 | 62 | 549 |
 | [0.2.18](https://github.com/lucacadalora/oyenza-studio/releases/tag/v0.2.18) | 29 Oct 2026 | 27 | 214 | 3 | 41 | 285 |
 | [0.2.17](https://github.com/lucacadalora/oyenza-studio/releases/tag/v0.2.17) | 29 Oct 2026 | 53 | 287 | 6 | 50 | 396 |
@@ -64,15 +64,15 @@
 | [0.1.4](https://github.com/lucacadalora/oyenza-studio/releases/tag/v0.1.4) | 24 Oct 2026 | 6 | 8 | 2 | — | 16 |
 | [0.1.3](https://github.com/lucacadalora/oyenza-studio/releases/tag/v0.1.3) | 24 Oct 2026 | 8 | 7 | 2 | — | 17 |
 | [0.1.2](https://github.com/lucacadalora/oyenza-studio/releases/tag/v0.1.2) | 24 Oct 2026 | 6 | 9 | 2 | — | 17 |
-| [0.1.1](https://github.com/lucacadalora/oyenza-studio/releases/tag/v0.1.1) | 24 Oct 2026 | — | 287 | 2 | — | 289 |
+| [0.1.1](https://github.com/lucacadalora/oyenza-studio/releases/tag/v0.1.1) | 24 Oct 2026 | — | 289 | 2 | — | 291 |
 | [0.1.0](https://github.com/lucacadalora/oyenza-studio/releases/tag/v0.1.0) | 24 Oct 2026 | — | 7 | 3 | — | 10 |
-| **All releases** | | **5,401** | **14,361** | **1,114** | **2,982** | **23,858** |
+| **All releases** | | **5,407** | **14,589** | **1,120** | **3,010** | **24,126** |
 
 ## Per day
 
 | Day | Downloads |
 | --- | --: |
-| Today | 701 |
+| Today | 969 |
 | 4 Dec 2026 | 1,170 |
 | 3 Dec 2026 | 1,112 |
 | 2 Dec 2026 | 91 |
@@ -113,7 +113,7 @@ Every day since 24 Oct 2026: [downloads.csv](data/downloads.csv).
 <summary>How we count</summary>
 
 - GitHub counts every download of a release file. The Download button on the [website](https://studio.oyenza.com/) and in the README always fetches `Oyenza-Studio-Setup.exe` from the newest release; the versioned installer and the portable zip are on each release's page.
-- Our CI downloads Poni-Setup-0.1.1.exe (0.1.1) while it tests each push, and GitHub counts those too: 712 so far, left out of every number here ([ci-downloads.csv](data/ci-downloads.csv) lists each one). GitHub's own counters add up to 24,201.
+- Our CI downloads Poni-Setup-0.1.1.exe (0.1.1) while it tests each push, and GitHub counts those too: 712 so far, left out of every number here ([ci-downloads.csv](data/ci-downloads.csv) lists each one). GitHub's own counters add up to 24,469.
 - GitHub updates its counters every few minutes, so for a while a counter may not show a CI download that is already taken off. Each file's number keeps its highest reading, so numbers only go up.
 - Still in the numbers: our own check of each new release (one download through the Download button) and any bots. GitHub can't tell those apart.
 - Oyenza Studio itself sends nothing: no accounts, no tracking. These are GitHub's download counters, read every hour.
@@ -122,4 +122,4 @@ Every day since 24 Oct 2026: [downloads.csv](data/downloads.csv).
 
 </details>
 
-<sub>Updated 5 Dec 2026, 11:14 UTC by [Download stats](https://github.com/lucacadalora/oyenza-studio/actions/workflows/metrics.yml), every hour · Data: [downloads](data/downloads.csv), [CI downloads](data/ci-downloads.csv), [stars](data/repo.csv), [summary.json](summary.json)</sub>
+<sub>Updated 5 Dec 2026, 19:33 UTC by [Download stats](https://github.com/lucacadalora/oyenza-studio/actions/workflows/metrics.yml), every hour · Data: [downloads](data/downloads.csv), [CI downloads](data/ci-downloads.csv), [stars](data/repo.csv), [summary.json](summary.json)</sub>
