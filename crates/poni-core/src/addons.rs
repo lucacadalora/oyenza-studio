@@ -98,6 +98,11 @@ impl Addon {
         ALL.iter().copied().find(|a| a.id == id)
     }
 
+    /// Taken down for now ([`TAKEN_DOWN`]): not offered, never on.
+    pub fn taken_down(&self) -> bool {
+        taken_down(self.id)
+    }
+
     /// Whether it has files to download. One without (Script reader) is
     /// already in the app: the switch only shows or hides it, and the
     /// downloader never touches it.
@@ -344,6 +349,8 @@ pub const AI_USAGE: Addon = Addon {
 /// tab, and nothing of it runs: no microphone, no player, no calls. Part of
 /// Studio Pro: it switches on only for an account the server says has Pro,
 /// and its tab goes once the server says an account hasn't.
+///
+/// Taken down for now ([`TAKEN_DOWN`]): not on the Add-ons page, never on.
 pub const IELTS: Addon = Addon {
     id: "ielts",
     title: "IELTS",
@@ -374,6 +381,23 @@ pub const MEETING_NOTES: Addon = Addon {
 
 /// Every add-on, in the order the Add-ons page lists them.
 pub const ALL: [&Addon; 12] = [&PRAYER_TIMES, &JAPANESE_READINGS, &SCRIPT_READER, &SYSTEM, &HEALTH, &STOCKS, &CAFFEINE, &SCREEN_RECORDER, &AI_USAGE, &MEETING_NOTES, &IELTS, &DOWNLOADER];
+
+/// Add-ons taken down for now. Their code stays in the app, asleep: one
+/// isn't on the Add-ons page and never counts as switched on
+/// ([`Settings::addon_on`]), so it has no tab and nothing of it runs.
+/// settings.json keeps what the person chose, so one that comes back comes
+/// back as they left it.
+///
+/// IELTS: the maintainer took the coach down on 5 Dec 2026, after 0.2.32,
+/// until it's mature. To bring one back, take it off this list and put it
+/// back on the landing page (`site/index.html`), in the README and in the
+/// Mac app's microphone line (`installer/mac/Info.plist`).
+pub const TAKEN_DOWN: [&Addon; 1] = [&IELTS];
+
+/// Whether the add-on `id` is taken down for now ([`TAKEN_DOWN`]).
+pub fn taken_down(id: &str) -> bool {
+    TAKEN_DOWN.iter().any(|a| a.id == id)
+}
 
 /// Whether Japanese readings switch themselves on for a song whose kanji went
 /// unread for want of them (`wants`): only while the person reads
@@ -485,6 +509,24 @@ mod tests {
     fn pro_is_ai_usage_meeting_notes_ielts_and_the_downloader() {
         let pro: Vec<&str> = ALL.iter().filter(|a| a.pro).map(|a| a.id).collect();
         assert_eq!(pro, vec!["ai", "notes", "ielts", "downloader"]);
+    }
+
+    #[test]
+    fn ielts_is_taken_down_for_now_and_keeps_the_persons_choice() {
+        let down: Vec<&str> = ALL.iter().filter(|a| a.taken_down()).map(|a| a.id).collect();
+        assert_eq!(down, ["ielts"], "the others stay");
+        assert!(taken_down("ielts") && !taken_down("notes") && !taken_down("no such add-on"));
+        // Switched on before it went: it reads as off, next to one that stays on.
+        let mut s = Settings::default();
+        s.set_addon(IELTS.id, true);
+        s.set_addon(MEETING_NOTES.id, true);
+        assert!(!s.addon_on(IELTS.id), "never on while it's down");
+        assert!(s.addon_on(MEETING_NOTES.id));
+        // The file keeps the choice, for the day it comes back.
+        let saved = serde_json::to_string(&s).unwrap();
+        assert!(saved.contains(r#""ielts":true"#), "{saved}");
+        let read: Settings = serde_json::from_str(&saved).unwrap();
+        assert_eq!(read.addons.get(IELTS.id), Some(&true));
     }
 
     #[test]

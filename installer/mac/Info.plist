@@ -50,8 +50,9 @@
 	<!-- Shown when Meeting notes first saves notes in Documents › Oyenza Studio › Notes. -->
 	<key>NSDocumentsFolderUsageDescription</key>
 	<string>Oyenza Studio saves your meeting notes in Documents, in Oyenza Studio › Notes.</string>
-	<!-- Shown when the IELTS coach or Meeting notes first records (the microphone runs only while it records). -->
+	<!-- Shown when Meeting notes first records (the microphone runs only while it records). The IELTS coach
+	     records through it too; it is taken down for now (poni_core::addons::TAKEN_DOWN), so the line doesn't name it. -->
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Oyen listens to your spoken IELTS answers and scores them, and to you in a meeting you take notes of.</string>
+	<string>Oyen listens to you in a meeting you take notes of.</string>
 </dict>
 </plist>

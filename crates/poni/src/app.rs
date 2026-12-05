@@ -784,6 +784,13 @@ impl App {
             if self.st.settings.game_stats {
                 self.check_fps();
             }
+            // IELTS is taken down for now (`addons::TAKEN_DOWN`), so the
+            // switch-off that cleared its files never comes: what a session
+            // of an older copy left (a clip, an answer being recorded when
+            // the app was closed) goes here.
+            if poni_core::addons::IELTS.taken_down() {
+                services::ielts::clear_files();
+            }
             // Notifications on: listen if Windows already allows it (its
             // question waits for the page's Allow).
             if self.st.notifications_on() {

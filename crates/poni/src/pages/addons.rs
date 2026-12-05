@@ -14,8 +14,9 @@
 //! One whose files this build can't get yet stays off and says so
 //! (`Status::Unpinned`).
 //! Both apps list every add-on ([`OFFERED`]) but Screen recorder, which shows
-//! once Oyenza Studio Recorder is installed ([`rows`]). From seven rows each
-//! is one line: the name, then the line after it.
+//! once Oyenza Studio Recorder is installed, and one taken down for now
+//! (`addons::TAKEN_DOWN`: IELTS), which has no row ([`rows`]). From seven
+//! rows each is one line: the name, then the line after it.
 //!
 //! A Studio Pro add-on's row says Pro where its size was, for everyone, so
 //! people know what Pro brings before they buy it. Without Pro its switch
@@ -80,11 +81,13 @@ pub fn height(st: &AppState) -> f32 {
 /// The page's rows: every add-on offered, Screen recorder only once Oyenza
 /// Studio Recorder is installed and has spoken to the island
 /// (`AppState::recorder_ready`), Downloader only where it's offered
-/// (`AppState::downloader_offered`).
+/// (`AppState::downloader_offered`), and none that's taken down for now
+/// (`addons::TAKEN_DOWN`).
 fn rows(st: &AppState) -> Vec<&'static Addon> {
     OFFERED
         .iter()
         .copied()
+        .filter(|a| !a.taken_down())
         .filter(|a| a.id != addons::SCREEN_RECORDER.id || st.recorder_ready())
         .filter(|a| a.id != addons::DOWNLOADER.id || st.downloader_offered)
         .collect()
@@ -368,28 +371,31 @@ mod tests {
         for (link, pro) in [(OyenzaLink::Off, None), (connected(), None), (connected(), Some(false))] {
             st.oyenza.link = link;
             st.oyenza.pro = pro;
-            for a in [&AI_USAGE, &MEETING_NOTES, &IELTS, &DOWNLOADER] {
+            for a in [&AI_USAGE, &MEETING_NOTES, &DOWNLOADER] {
                 assert!(listed(&st, a.id), "{} listed without Pro ({pro:?})", a.id);
                 assert_eq!(status(&st, a), Status::Off, "{} stays off", a.id);
                 assert!(locked(&st, a), "{}: its row opens what it does ({pro:?})", a.id);
                 assert_ne!(about(a), a.blurb, "{} says more than its row", a.id);
             }
             assert!(!st.ai_usage_on());
+            // IELTS is taken down for now: no row, signed in or not.
+            assert!(!listed(&st, IELTS.id), "IELTS has no row ({pro:?})");
         }
         // With Pro they switch: AI usage is on already, until switched off.
         st.oyenza.link = connected();
         st.oyenza.pro = Some(true);
         assert_eq!(status(&st, &DOWNLOADER), Status::Ready);
         assert_eq!(status(&st, &AI_USAGE), Status::Ready);
-        assert!(st.ai_usage_on() && !locked(&st, &AI_USAGE) && !locked(&st, &IELTS));
+        assert!(st.ai_usage_on() && !locked(&st, &AI_USAGE) && !locked(&st, &MEETING_NOTES));
+        assert!(!listed(&st, IELTS.id), "nor with Pro");
         st.settings.set_addon(AI_USAGE.id, false);
         assert_eq!(status(&st, &AI_USAGE), Status::Off);
         assert!(!st.ai_usage_on() && !locked(&st, &AI_USAGE));
         // One left on when Pro ended still switches off.
-        st.settings.set_addon(IELTS.id, true);
-        st.addons.insert(IELTS.id, Status::Ready);
+        st.settings.set_addon(MEETING_NOTES.id, true);
+        st.addons.insert(MEETING_NOTES.id, Status::Ready);
         st.oyenza.pro = Some(false);
-        assert!(!locked(&st, &IELTS));
+        assert!(!locked(&st, &MEETING_NOTES));
         // Not where it isn't offered (the Store build), Pro or not.
         st.downloader_offered = false;
         assert!(!listed(&st, DOWNLOADER.id));
