@@ -145,6 +145,8 @@ struct SettingsUi {
     /// The display link's frame: the refresh it will be shown on (mono
     /// seconds), for the draw it asked for.
     frame_t: Option<f64>,
+    /// The pointer is in the window (its coming back is `App::pro_back`).
+    pointer_in: bool,
 }
 
 /// Run `f` with the app if it isn't already borrowed (re-entrancy safe), then
@@ -1158,7 +1160,7 @@ impl App {
             }
             None => {
                 let scale = settings_host::create(self.mtm);
-                self.settings_ui = Some(SettingsUi { view: settings_window::View::new(section.unwrap_or(Section::General)), gfx: Gfx::new(scale), draw_ms: 0.0, draw_max_ms: 0.0, frame_t: None });
+                self.settings_ui = Some(SettingsUi { view: settings_window::View::new(section.unwrap_or(Section::General)), gfx: Gfx::new(scale), draw_ms: 0.0, draw_max_ms: 0.0, frame_t: None, pointer_in: false });
                 // Start at login's switch reads it.
                 self.st.ui.autostart = Some(services::login::status() == Login::On);
                 pinfo!("settings window: open");
@@ -1235,6 +1237,17 @@ impl App {
     /// Input in the Settings window. True for a press on an empty part:
     /// the window moves with the drag.
     fn settings_input(&mut self, input: settings_host::Input) -> bool {
+        let Some(ui) = self.settings_ui.as_mut() else { return false };
+        // The pointer came into the window: back from the browser, maybe.
+        let entered = matches!(input, settings_host::Input::Move { .. }) && !ui.pointer_in;
+        match input {
+            settings_host::Input::Move { .. } => ui.pointer_in = true,
+            settings_host::Input::Leave => ui.pointer_in = false,
+            _ => {}
+        }
+        if entered {
+            self.pro_back();
+        }
         let Some(ui) = self.settings_ui.as_mut() else { return false };
         let v = &mut ui.view;
         let redraw = match input {
@@ -2397,6 +2410,7 @@ impl App {
         if !self.hovering {
             self.hovering = true;
             self.kill_timer(Timer::Collapse);
+            self.pro_back();
             if !self.expanded {
                 self.arm_hover(p);
             }
@@ -2985,6 +2999,14 @@ impl App {
                 Command::Collapse => self.collapse(),
                 Command::Play(s) => services::play(s == Sound::Chime),
                 Command::OpenUrl(u) => services::open(&u),
+                Command::OpenAccount => {
+                    services::open(poni_core::oyenza::ACCOUNT_PAGE);
+                    self.st.await_pro();
+                    // Never signed in: nothing starts for it (signing in asks about Pro by itself).
+                    if let Some(o) = &self.oyenza {
+                        o.send(OyenzaCmd::AccountOpened);
+                    }
+                }
                 Command::Update => self.update_now(),
                 Command::CheckForUpdates => self.check_for_updates(),
                 Command::InstallOnNextStart => {
@@ -3286,7 +3308,7 @@ impl App {
                 self.st.oyenza.agenda_state = crate::state::AgendaState::Unavailable;
             }
             OyenzaEvent::DayFailed => self.st.oyenza.agenda_state = crate::state::AgendaState::Failed,
-            OyenzaEvent::Pro(pro) => self.st.oyenza.pro = Some(pro),
+            OyenzaEvent::Pro { pro, until } => self.st.set_pro(pro, until),
             // Steps asked for before Health was switched off stay out.
             OyenzaEvent::Health(next) if self.st.health_on() => {
                 if let Some(steps) = self.st.take_health(next) {
@@ -3334,6 +3356,16 @@ impl App {
         }
         if (self.st.studio_pro() == Some(true)) != pro_before {
             self.pro_changed();
+        }
+    }
+
+    /// The pointer is back on the island or in the Settings window after the
+    /// account's page was opened from here: whether a voucher used there
+    /// has turned Pro on (`AppState::pro_awaited`; the service spaces the
+    /// asks). Otherwise nothing is asked.
+    fn pro_back(&self) {
+        if let (true, Some(o)) = (self.st.pro_awaited(), &self.oyenza) {
+            o.send(OyenzaCmd::CheckPro);
         }
     }
 

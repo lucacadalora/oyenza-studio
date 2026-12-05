@@ -5,6 +5,8 @@
 //! - Signed out: the Oyenza sign-in card, saying what the notes do.
 //! - Signed in without Studio Pro (the server's word, `GET /island/pro`):
 //!   what the notes do and that they're part of Pro; nothing records.
+//!   "Have a voucher?" opens the account's page in the browser, where one
+//!   is used (`Command::OpenAccount`); Pro shows here as they come back.
 //! - Before a meeting: Oyen beside the record button, what he hears (the
 //!   microphone and the PC's own sound: a call in Meet, Zoom or Teams, with
 //!   no bot joining it), and the notes saved last with Open.
@@ -116,8 +118,9 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
 }
 
 /// Signed in without Studio Pro: Oyen, what the notes do, and that they're
-/// part of Pro (in early access: there is nothing to buy yet).
-fn draw_pro(ui: &mut Ui, st: &AppState, area: Rect) {
+/// part of Pro (in early access: there is nothing to buy yet), with where
+/// a voucher is used.
+fn draw_pro(ui: &mut Ui, st: &mut AppState, area: Rect) {
     let left = Rect::new(area.x, area.y, LEFT_W, area.h);
     let at = Point::new(left.center().x, left.y + HEAD_Y);
     if oyen::coach(ui.c, at, HEAD_W, ui.now, Oyen::Rest { look: look(ui, at, area) }) {
@@ -129,9 +132,16 @@ fn draw_pro(ui: &mut Ui, st: &AppState, area: Rect) {
     let r = Rect::new(area.x + LEFT_W + COL_GAP, area.y + 4.0, (area.w - LEFT_W - COL_GAP).max(0.0).min(420.0), area.h);
     let y = headline(ui, r, "Meeting notes are part of Studio Pro");
     let body = "One click and Oyen listens to your meeting, Meet, Zoom, Teams or in the room, then writes the notes and the whole transcript. Studio Pro is in early access, so it isn't on this account yet.";
-    let y = para(ui, Rect::new(r.x, y + 6.0, r.w, 80.0), body, palette::TEXT_DIM);
+    let y = para(ui, Rect::new(r.x, y + 6.0, r.w, 80.0), body, palette::TEXT_DIM) + 10.0;
+    let voucher = super::addons::VOUCHER;
+    let w = ui.pill_width(voucher, true, true);
+    if ui.pill(wid("notes.voucher"), Rect::new(r.x, y, w, PILL_SMALL), voucher, Some(Icon::Open), PillStyle::Primary(ACCENT)).clicked {
+        st.cmd(Command::OpenAccount);
+    }
+    // The account the voucher has to be used with, beside the button.
     if let OyenzaLink::Connected { account } = &st.oyenza.link {
-        para(ui, Rect::new(r.x, y + 10.0, r.w, 20.0), &format!("Signed in as {account}"), palette::TEXT_FAINT);
+        let x = r.x + w + 12.0;
+        ui.c.text(&format!("Signed in as {account}"), Rect::new(x, y, (r.right() - x).max(0.0), PILL_SMALL), &TextStyle::footnote().color(palette::TEXT_FAINT));
     }
 }
 
@@ -411,6 +421,11 @@ fn draw_failed(ui: &mut Ui, st: &mut AppState, r: Rect, p: Problem) {
         let label = if p == Problem::Unfinished { "Write it up" } else { "Try again" };
         list.push(("notes.retry", label, None, PillStyle::Primary(ACCENT)));
         cmds.push(Command::Notes(NotesCmd::Retry));
+    }
+    // No Studio Pro: where a voucher is used (then Try again, with the recording kept).
+    if p == Problem::ProRequired {
+        list.push(("notes.voucher", super::addons::VOUCHER, Some(Icon::Open), PillStyle::Neutral));
+        cmds.push(Command::OpenAccount);
     }
     if kept {
         list.push(("notes.discard", "Throw away", Some(Icon::Trash), PillStyle::Utility));

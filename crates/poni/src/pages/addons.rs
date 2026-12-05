@@ -21,11 +21,17 @@
 //! people know what Pro brings before they buy it. Without Pro its switch
 //! gives way to a +, and a click opens what it does ([`locked`], [`draw_about`]).
 //! The Downloader's tools come only with Pro ([`needs_pro`]).
+//!
+//! Pro is never bought here. What a Pro add-on does has "Have a voucher?",
+//! which opens the account's page in the browser (`oyenza::ACCOUNT_PAGE`:
+//! the plans, and where a voucher is used; `Command::OpenAccount`), and,
+//! signed out, the sign-in Pro comes with. With Pro, the intro's row says
+//! so, with its last day where it has one (`AppState::pro_line`).
 
-use crate::commands::Command;
+use crate::commands::{Command, OyenzaCmd};
 use crate::gfx::{TextStyle, Weight};
 use crate::icons::Icon;
-use crate::state::AppState;
+use crate::state::{AppState, OyenzaLink};
 use crate::ui::{wid, wid_n, PillStyle, Ui, PILL_GAP, PILL_SMALL};
 use poni_core::addons::{self, Addon, Status};
 use poni_core::geom::{palette, Color, Point, Rect};
@@ -54,6 +60,11 @@ const BADGE_ONE_LINE: f32 = 24.0;
 const LINE_GAP: f32 = 10.0;
 /// Where a Pro add-on's page sends people: Pro's features and prices.
 const PRICING_URL: &str = "https://studio.oyenza.com/#pricing";
+/// The button that opens the account's page, where a voucher is used: the
+/// words that page itself puts over its voucher box.
+pub const VOUCHER: &str = "Have a voucher?";
+/// Between the intro and the account's Pro beside it.
+const PRO_GAP: f32 = 16.0;
 
 /// The add-ons this app has, in the page's order: all of them, on Windows
 /// and on the Mac (whose Prayer times use macOS's location and sounds).
@@ -153,7 +164,10 @@ fn about(a: &Addon) -> &'static str {
     }
 }
 
-/// A Pro add-on's page: its name, what it does and where to see Pro.
+/// A Pro add-on's page: its name, what it does, where to see Pro and where
+/// a voucher is used. Signed out, the sign-in too: Pro comes with the
+/// Oyenza account, so a voucher used on the web shows here only once this
+/// computer is signed in to it.
 fn draw_about(ui: &mut Ui, st: &mut AppState, area: Rect, a: &Addon) {
     let accent = st.accent;
     let c = Point::new(area.x + BADGE / 2.0, area.y + 4.0 + BADGE / 2.0);
@@ -179,10 +193,27 @@ fn draw_about(ui: &mut Ui, st: &mut AppState, area: Rect, a: &Addon) {
     if ui.pill(wid("addons.about.see"), Rect::new(x, y, see_w, PILL_SMALL), see, None, PillStyle::Primary(accent)).clicked {
         st.cmd(Command::OpenUrl(PRICING_URL.to_string()));
     }
+    let voucher_x = x + see_w + PILL_GAP;
+    let voucher_w = ui.pill_width(VOUCHER, true, true);
+    if ui.pill(wid("addons.about.voucher"), Rect::new(voucher_x, y, voucher_w, PILL_SMALL), VOUCHER, Some(Icon::Open), PillStyle::Neutral).clicked {
+        st.cmd(Command::OpenAccount);
+    }
     let back = "Back";
     let back_w = ui.pill_width(back, false, true);
-    if ui.pill(wid("addons.about.back"), Rect::new(x + see_w + PILL_GAP, y, back_w, PILL_SMALL), back, None, PillStyle::Neutral).clicked {
+    if ui.pill(wid("addons.about.back"), Rect::new(voucher_x + voucher_w + PILL_GAP, y, back_w, PILL_SMALL), back, None, PillStyle::Neutral).clicked {
         st.ui.addon_about = None;
+    }
+    if st.oyenza.link == OyenzaLink::Off {
+        let y = y + PILL_SMALL + 10.0;
+        let line = "Pro comes with your Oyenza account.";
+        let style = TextStyle::footnote().color(palette::TEXT_DIM);
+        let line_w = ui.c.measure(line, &style, w.max(1.0)).0.ceil();
+        ui.c.text(line, Rect::new(x, y, line_w + 1.0, PILL_SMALL), &style);
+        let sign_in = "Sign in with Oyenza";
+        let sign_in_w = ui.pill_width(sign_in, false, true);
+        if ui.pill(wid("addons.about.sign-in"), Rect::new(x + line_w + 12.0, y, sign_in_w, PILL_SMALL), sign_in, None, PillStyle::Utility).clicked {
+            st.cmd(Command::Oyenza(OyenzaCmd::SignIn));
+        }
     }
 }
 
@@ -191,8 +222,16 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
         draw_about(ui, st, area, a);
         return;
     }
+    // With Studio Pro: that it's on, and its last day, at the row's end.
+    let mut intro_w = area.w;
+    if let Some(pro) = st.pro_line() {
+        let style = TextStyle::footnote().weight(Weight::Semibold).color(crate::oyen::ORANGE).right();
+        let w = ui.c.measure(&pro, &style, area.w.max(1.0)).0.ceil().min(area.w);
+        ui.c.text(&pro, Rect::new(area.right() - w - 1.0, area.y, w + 1.0, INTRO_H), &style);
+        intro_w = (area.w - w - PRO_GAP).max(0.0);
+    }
     let intro = "Each one stays off until you switch it on, and switching off deletes any download.";
-    ui.c.text(intro, Rect::new(area.x, area.y, area.w, INTRO_H), &TextStyle::footnote().color(palette::TEXT_DIM));
+    ui.c.text(intro, Rect::new(area.x, area.y, intro_w, INTRO_H), &TextStyle::footnote().color(palette::TEXT_DIM));
     // The last row's hover wash meets the Pill card's rounded corners.
     let card = super::card::pill_card(st, area);
     let rows = rows(st);

@@ -881,13 +881,17 @@ fn seed_ielts(st: &mut AppState, scene: Scene, now: f64) {
         Scene::IeltsRecording => Sample::Recording,
         Scene::IeltsCueCard => Sample::CueCard,
         Scene::IeltsResult => Sample::Result,
-        Scene::IeltsMicDenied => Sample::MicDenied,
+        // Stuck, as with the microphone, on the server's "no Studio Pro" (set below).
+        Scene::IeltsMicDenied | Scene::IeltsProRequired => Sample::MicDenied,
         _ => {
             st.ielts = Coach::default();
             return;
         }
     };
     st.ielts = Coach::sample(shows, now);
+    if scene == Scene::IeltsProRequired {
+        st.ielts.problem = Some(poni_core::ielts::Problem::ProRequired);
+    }
 }
 
 /// The Notes page's scenes in made-up states (nothing records and no live
@@ -924,6 +928,12 @@ fn seed_notes(st: &mut AppState, scene: Scene, now: f64) {
         Scene::NotesWriting => {
             st.notes.stopped(4, 1834.0);
             st.notes.phase = Phase::Writing { since: now - 38.5 };
+        }
+        Scene::NotesProRequired => {
+            // The meeting went up and the server said no: the recording waits here.
+            st.notes.stopped(4, 1834.0);
+            st.notes.failed(poni_core::notes::Problem::ProRequired);
+            st.ui.notes_kept = true;
         }
         Scene::NotesReady => {
             st.notes.reply(Reply::Saved(Box::new(sample_notes())), now);
@@ -1290,6 +1300,9 @@ enum Scene {
     NotesActivity,
     /// Meeting notes signed in without Studio Pro: the Pro card.
     NotesPro,
+    /// Meeting notes: a meeting recorded, and the server says the account
+    /// has no Studio Pro. The recording is kept.
+    NotesProRequired,
     /// Meeting notes with Live words: Oyen listening, 3:07 in, the words
     /// under the bars (three turns, the last words still grey).
     NotesLive,
@@ -1303,6 +1316,13 @@ enum Scene {
     AddonsPro,
     /// What a Pro add-on does, the page its row opens without Pro.
     AddonsAbout,
+    /// ...signed in to an account without Studio Pro.
+    AddonsAboutSignedIn,
+    /// The Add-ons page signed in with Studio Pro that a voucher gave: its
+    /// last day beside the intro.
+    AddonsProUntil,
+    /// IELTS: the server says the account has no Studio Pro.
+    IeltsProRequired,
     /// Prayer times in Jakarta following Muhammadiyah: Majelis Tarjih's
     /// times, the KHGT date, "Muhammadiyah" beside the place.
     PrayerMuhammadiyah,
@@ -1420,7 +1440,7 @@ const SAMPLE_SCRIPT: &str = "Hi everyone, this one takes two minutes. Today I'll
 Drop any file on the island and it waits on the Shelf. Press the phone button, scan the code, and the file is on your phone. \
 No cable, no account, nothing to install on the phone.\n\nThat's it. Thanks for watching.";
 
-const SCENES: [Scene; 147] = [
+const SCENES: [Scene; 151] = [
     Scene::IdleClock,
     Scene::IdleEyes,
     Scene::Media,
@@ -1596,12 +1616,16 @@ const SCENES: [Scene; 147] = [
     Scene::NotesReady,
     Scene::NotesActivity,
     Scene::NotesPro,
+    Scene::NotesProRequired,
     // The Add-ons page signed out, without Pro: no Downloader row.
     Scene::AddonsPro,
     // The island dragged along the top edge, closed, then open at the edge.
     Scene::IslandDrag,
     Scene::IslandOpenAtEdge,
     Scene::AddonsAbout,
+    Scene::AddonsAboutSignedIn,
+    Scene::AddonsProUntil,
+    Scene::IeltsProRequired,
     // Prayer times following Muhammadiyah (its times and the KHGT date), and
     // the place picker before anything is typed: the Kemenag / Muhammadiyah row.
     Scene::PrayerMuhammadiyah,
@@ -1738,11 +1762,15 @@ impl Scene {
             Scene::NotesReady => "page-notes-ready".into(),
             Scene::NotesActivity => "notes-activity".into(),
             Scene::NotesPro => "page-notes-pro".into(),
+            Scene::NotesProRequired => "page-notes-pro-required".into(),
             Scene::NotesLive => "page-notes-live".into(),
             Scene::NotesLiveAgain => "page-notes-live-again".into(),
             Scene::NotesLiveSwitch => "page-notes-live-switch".into(),
             Scene::AddonsPro => "page-addons-pro".into(),
             Scene::AddonsAbout => "page-addons-about".into(),
+            Scene::AddonsAboutSignedIn => "page-addons-about-signed-in".into(),
+            Scene::AddonsProUntil => "page-addons-pro-until".into(),
+            Scene::IeltsProRequired => "page-ielts-pro-required".into(),
             Scene::PrayerMuhammadiyah => "page-prayer-muhammadiyah".into(),
             Scene::PrayerPickerFollow => "page-prayer-picker-follow".into(),
             Scene::IslandDrag => "island-dragged".into(),
@@ -1790,14 +1818,14 @@ impl Scene {
             Scene::TodayDay | Scene::TodayNoApps | Scene::TodayTiles | Scene::TodayOff | Scene::TodayPicked => Some(PageKind::Today),
             Scene::StocksPicked | Scene::StocksSearch | Scene::StocksEdit => Some(PageKind::Stocks),
             Scene::RecordLive => Some(PageKind::Record),
-            Scene::AddonsRecorder | Scene::AddonsDownloader | Scene::AddonsPro | Scene::AddonsAbout => Some(PageKind::Addons),
+            Scene::AddonsRecorder | Scene::AddonsDownloader | Scene::AddonsPro | Scene::AddonsAbout | Scene::AddonsAboutSignedIn | Scene::AddonsProUntil => Some(PageKind::Addons),
             Scene::DownloadsEmpty => Some(PageKind::Downloads),
             Scene::NotifyAsk | Scene::NotifyNoPackage => Some(PageKind::Notifications),
             Scene::Ai(_) => Some(PageKind::Ai),
-            Scene::IeltsSignedOut | Scene::IeltsTalking | Scene::IeltsRecording | Scene::IeltsCueCard | Scene::IeltsResult | Scene::IeltsMicDenied => {
+            Scene::IeltsSignedOut | Scene::IeltsTalking | Scene::IeltsRecording | Scene::IeltsCueCard | Scene::IeltsResult | Scene::IeltsMicDenied | Scene::IeltsProRequired => {
                 Some(PageKind::Ielts)
             }
-            Scene::NotesListening | Scene::NotesWriting | Scene::NotesReady | Scene::NotesPro | Scene::NotesLive | Scene::NotesLiveAgain | Scene::NotesLiveSwitch => {
+            Scene::NotesListening | Scene::NotesWriting | Scene::NotesReady | Scene::NotesPro | Scene::NotesProRequired | Scene::NotesLive | Scene::NotesLiveAgain | Scene::NotesLiveSwitch => {
                 Some(PageKind::Notes)
             }
             Scene::IslandOpenAtEdge => Some(PageKind::Media),
@@ -1834,6 +1862,7 @@ impl Scene {
                 | Scene::AddonsDownloader
                 | Scene::DownloadActivity
                 | Scene::Ai(_)
+                | Scene::AddonsProUntil
         )
     }
 
@@ -1889,11 +1918,14 @@ impl Scene {
                 | Scene::IeltsCueCard
                 | Scene::IeltsResult
                 | Scene::IeltsMicDenied
+                | Scene::IeltsProRequired
+                | Scene::AddonsAboutSignedIn
                 | Scene::Page(PageKind::Notes)
                 | Scene::NotesListening
                 | Scene::NotesWriting
                 | Scene::NotesReady
                 | Scene::NotesPro
+                | Scene::NotesProRequired
                 | Scene::NotesLive
                 | Scene::NotesLiveAgain
                 | Scene::NotesLiveSwitch
@@ -3944,10 +3976,11 @@ impl SelfTest {
         seed_notifications(st, scene);
         seed_ielts(st, scene, now);
         seed_notes(st, scene, now);
-        st.ui.addon_about = (scene == Scene::AddonsAbout).then_some(poni_core::addons::AI_USAGE.id);
+        st.ui.addon_about = matches!(scene, Scene::AddonsAbout | Scene::AddonsAboutSignedIn).then_some(poni_core::addons::AI_USAGE.id);
         if scene.pro() {
             st.oyenza.link = OyenzaLink::Connected { account: "a•••@example.com".into() };
-            st.oyenza.pro = Some(true);
+            // A voucher's Pro, with its last day, on the Add-ons page that shows it.
+            st.set_pro(true, (scene == Scene::AddonsProUntil).then(|| "2027-01-03T10:15:00.000Z".to_string()));
         }
         // Oyen in the Oyenza tab long since arrived: at rest in every picture.
         st.ui.oyen_tab = Some((crate::oyen::TabMove::Arrive, f64::NEG_INFINITY));

@@ -188,6 +188,9 @@ struct Worker {
     /// on a timer), and when it was last asked.
     next_pro: Option<Instant>,
     pro_asked: Option<Instant>,
+    /// The account's page was opened from the island: until then, or until
+    /// Pro comes, a look may follow the last after `PRO_BACK_GAP_S`.
+    pro_back: Option<Instant>,
     fails: u32,
     /// A key whose disconnect couldn't reach the server yet.
     revoke: Option<String>,
@@ -220,6 +223,7 @@ fn worker_main(shared: Arc<Shared>, sink: EventSink) {
         was_today: false,
         next_pro: None,
         pro_asked: None,
+        pro_back: None,
         fails: 0,
         revoke: None,
         next_revoke: now,
@@ -365,10 +369,13 @@ impl Worker {
             }
             OyenzaCmd::CheckPro => {
                 let now = Instant::now();
-                if self.link.is_some() && self.pro_asked.is_none_or(|t| now - t >= REFRESH_GAP) {
+                // Back from the account's page, where a voucher turns Pro on: sooner.
+                let gap = if self.pro_back.is_some_and(|until| now < until) { Duration::from_secs(oyenza::PRO_BACK_GAP_S) } else { REFRESH_GAP };
+                if self.link.is_some() && self.pro_asked.is_none_or(|t| now - t >= gap) {
                     self.next_pro = Some(now);
                 }
             }
+            OyenzaCmd::AccountOpened => self.pro_back = Some(Instant::now() + Duration::from_secs(oyenza::PRO_BACK_FOR_S)),
         }
     }
 
@@ -667,11 +674,16 @@ impl Worker {
         self.pro_asked = Some(Instant::now());
         match self.call(Method::Get, &oyenza::pro_url(), Some(&key), None, TIMEOUT) {
             Ok(r) if r.status == 200 => match oyenza::parse_pro(&r.body) {
-                Some(pro) => self.send(OyenzaEvent::Pro(pro)),
+                Some(a) => {
+                    if a.pro {
+                        self.pro_back = None;
+                    }
+                    self.send(OyenzaEvent::Pro { pro: a.pro, until: a.until })
+                }
                 None => crate::pwarn!("oyenza: Pro check: unreadable answer"),
             },
             // A server from before Studio Pro: nobody has it there.
-            Ok(r) if r.status == 404 => self.send(OyenzaEvent::Pro(false)),
+            Ok(r) if r.status == 404 => self.send(OyenzaEvent::Pro { pro: false, until: None }),
             Ok(r) if r.status == 401 => self.signed_out_by_server(),
             Ok(r) => crate::pwarn!("oyenza: Pro check: HTTP {}", r.status),
             Err(e) => crate::pwarn!("oyenza: Pro check: {e}"),

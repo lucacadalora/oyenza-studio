@@ -566,7 +566,8 @@ main { container-type: inline-size; }
 .send-or { margin-top: 8px; font-weight: 400; }
 .sent-note { margin-top: 10px; color: var(--ink); }
 
-/* ---------- pricing: Free, and Pro before it can be bought (no buy button until it can) */
+/* ---------- pricing: Free, and Pro before it can be bought (no buy button until it can; a voucher is used on the
+   account's page, oyenza.com/universe, which the Pro card links to plainly: never with a code in the address) */
 .price-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
 .price-card { border-radius: var(--r); background: var(--alt); padding: 40px 40px 36px; display: flex; flex-direction: column; gap: 12px; }
 .price-card h3 { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
@@ -851,7 +852,7 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
     <div class="side-sec">
       <p class="side-group">Get it</p>
       <a class="side-item" href="#privacy" data-k="privacy data light fast size open source mit"><i class="ic" style="--c:#007aff"><svg class="ico"><use href="#i-lock"/></svg></i><span>Privacy</span></a>
-      <a class="side-item" href="#pricing" data-k="pricing price prices cost free pro plan subscription monthly yearly trial buy ai usage ielts downloader meeting notes notetaker record transcript summary live words soniox meet zoom teams notifications whatsapp telegram phone link"><i class="ic" style="--c:#34c759"><svg class="ico"><use href="#i-tag"/></svg></i><span>Pricing</span></a>
+      <a class="side-item" href="#pricing" data-k="pricing price prices cost free pro plan subscription monthly yearly trial buy voucher redeem ai usage ielts downloader meeting notes notetaker record transcript summary live words soniox meet zoom teams notifications whatsapp telegram phone link"><i class="ic" style="--c:#34c759"><svg class="ico"><use href="#i-tag"/></svg></i><span>Pricing</span></a>
       <a class="side-item" href="#get" data-k="install download setup smartscreen dmg get"><i class="ic" style="--c:#0071e3"><svg class="ico"><use href="#i-download"/></svg></i><span>Get Oyenza Studio</span></a>
     </div>
     <p class="side-empty" id="sideEmpty" hidden>No feature by that name. Try "lyrics" or "files".</p>
@@ -1752,6 +1753,7 @@ dialog.more-sheet::backdrop { background: rgba(0, 0, 0, 0.42); -webkit-backdrop-
         <h3 class="t-card" id="price-pro-title">Pro <span class="soon">Coming soon</span></h3>
         <p class="price"><b>$2.99</b><span class="t-small">a month</span></p>
         <p class="t-small">Or $12 a year, which saves 67%.</p>
+        <p class="t-small"><a class="link" href="https://oyenza.com/universe">Have a voucher? Use it here</a></p>
         <div class="strip price-strip"><div class="sky-fill"></div><div class="isl">
           <img class="look-classic" src="assets/shots/classic/notes-activity.webp" alt="Oyen listening on the closed island: the red dot and 12:34 of the meeting so far" width="139" height="32" loading="lazy">
           <img class="look-oyen" src="assets/shots/oyen/notes-activity.webp" alt="Oyen listening to a meeting on the closed island, in the Oyen theme" width="139" height="32" loading="lazy">

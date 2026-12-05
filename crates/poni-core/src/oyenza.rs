@@ -118,15 +118,48 @@ pub fn health_url() -> String {
     format!("{API}/island/health")
 }
 
-/// Whether the signed-in account has Oyenza Studio Pro: `{"pro": bool}`. The
-/// server decides (who it is is never in the island, which only knows a
-/// masked account).
+/// Whether the signed-in account has Oyenza Studio Pro, and when it ends:
+/// `{"pro": bool, "until": <instant> | null}`. The server decides (who it
+/// is is never in the island, which only knows a masked account).
 pub fn pro_url() -> String {
     format!("{API}/island/pro")
 }
 
-pub fn parse_pro(body: &str) -> Option<bool> {
-    serde_json::from_str::<serde_json::Value>(body).ok().and_then(|v| v["pro"].as_bool())
+/// The account's page on the web: its plans for the Oyenza app and Oyenza
+/// Studio, and where a voucher is used. Studio Pro is never bought in the
+/// app: the places that say a feature is part of Pro open this page.
+pub const ACCOUNT_PAGE: &str = "https://oyenza.com/universe";
+
+/// After the account's page was opened from the island, Pro is asked about
+/// again as the person comes back to it: for this long (signing in there
+/// and using a voucher takes minutes, not hours), and no more often than
+/// every `PRO_BACK_GAP_S`. Nothing is asked while they are away, and
+/// nothing once Pro has come.
+pub const PRO_BACK_FOR_S: u64 = 30 * 60;
+pub const PRO_BACK_GAP_S: u64 = 5;
+
+/// The server's word on Studio Pro.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProAnswer {
+    pub pro: bool,
+    /// When Pro ends, as the server's instant ("2027-01-03T17:15:00.000Z").
+    /// None: Pro with no end date, no Pro, or a server from before it said.
+    pub until: Option<String>,
+}
+
+pub fn parse_pro(body: &str) -> Option<ProAnswer> {
+    let v = serde_json::from_str::<serde_json::Value>(body).ok()?;
+    let pro = v["pro"].as_bool()?;
+    // An end only counts with Pro, and only one that reads as an instant.
+    let until = v["until"].as_str().filter(|t| pro && local_clock(t, 0).is_some()).map(str::to_string);
+    Some(ProAnswer { pro, until })
+}
+
+/// "3 Jan 2027": the day Pro ends (`ProAnswer::until`), in the computer's
+/// zone, `offset_minutes` east of UTC.
+pub fn pro_until_day(until: &str, offset_minutes: i32) -> Option<String> {
+    let t = local_clock(until, offset_minutes)?;
+    Some(format!("{} {} {}", t.day, MONTH_SHORT[(t.month.clamp(1, 12) - 1) as usize], t.year))
 }
 
 pub fn note_url() -> String {
@@ -910,10 +943,37 @@ mod tests {
     #[test]
     fn pro_answers() {
         assert_eq!(pro_url(), "https://api.oyenza.app/island/pro");
-        assert_eq!(parse_pro(r#"{"pro":true}"#), Some(true));
-        assert_eq!(parse_pro(r#"{"pro":false}"#), Some(false));
+        let said = |pro, until: Option<&str>| Some(ProAnswer { pro, until: until.map(str::to_string) });
+        // A server from before it said when Pro ends.
+        assert_eq!(parse_pro(r#"{"pro":true}"#), said(true, None));
+        assert_eq!(parse_pro(r#"{"pro":false}"#), said(false, None));
+        // Pro with no end date, and Pro a voucher gave, with its end.
+        assert_eq!(parse_pro(r#"{"pro":true,"until":null}"#), said(true, None));
+        assert_eq!(parse_pro(r#"{"pro":true,"until":"2027-01-03T17:15:00.000Z"}"#), said(true, Some("2027-01-03T17:15:00.000Z")));
+        // An end that doesn't read as an instant, or one without Pro: left out.
+        assert_eq!(parse_pro(r#"{"pro":true,"until":"soon"}"#), said(true, None));
+        assert_eq!(parse_pro(r#"{"pro":true,"until":1798996500}"#), said(true, None));
+        assert_eq!(parse_pro(r#"{"pro":false,"until":"2027-01-03T17:15:00.000Z"}"#), said(false, None));
         assert_eq!(parse_pro(r#"{"error":"invalid_key"}"#), None);
         assert_eq!(parse_pro("<html>"), None);
+    }
+
+    #[test]
+    fn the_day_pro_ends_is_the_computers_day() {
+        // 17:15 UTC on 3 Jan is already 4 Jan in Jakarta (+07:00), still 3 Jan in New York (-05:00).
+        let until = "2027-01-03T17:15:00.000Z";
+        assert_eq!(pro_until_day(until, 0).as_deref(), Some("3 Jan 2027"));
+        assert_eq!(pro_until_day(until, 7 * 60).as_deref(), Some("4 Jan 2027"));
+        assert_eq!(pro_until_day(until, -5 * 60).as_deref(), Some("3 Jan 2027"));
+        assert_eq!(pro_until_day("2026-12-31T23:30:00Z", 60).as_deref(), Some("1 Jan 2027"));
+        assert_eq!(pro_until_day("soon", 0), None);
+    }
+
+    #[test]
+    fn the_account_page_carries_no_code() {
+        // The page is opened plain: never with a voucher, or anything else, in its address.
+        assert_eq!(ACCOUNT_PAGE, "https://oyenza.com/universe");
+        assert!(!ACCOUNT_PAGE.contains('?') && !ACCOUNT_PAGE.contains('#'));
     }
     use super::*;
 
