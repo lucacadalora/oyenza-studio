@@ -256,7 +256,10 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect);  // draw + handle input
   brings each new notification (no polling), and `pages::notifications::
   message_notice` turns one from an app that's on into a notice whose Open,
   or a click on it, opens the app (`shell::open_app`, the Apps folder).
-* IELTS (`pages/ielts.rs`) is a tab only while the IELTS add-on is on
+* IELTS is taken down for now (`poni_core::addons::TAKEN_DOWN`, 5 Dec 2026):
+  it has no row on the Add-ons page and `Settings::addon_on` never says it's
+  on, so it has no tab and the code below is asleep until it comes back.
+  IELTS (`pages/ielts.rs`) is a tab only while the IELTS add-on is on
   (`AppState::ielts_on`; built in, nothing to download): Oyen as an IELTS
   Speaking examiner through the Oyenza account (catat-server's
   `/island/ielts/*`). The session is `poni_core::ielts::Coach` in

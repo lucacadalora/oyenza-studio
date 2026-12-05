@@ -1002,8 +1002,16 @@ mod tests {
         let store = Store { last_page: "ielts".into(), ..Store::default() };
         let mut settings = Settings { remember_page: true, ..Settings::default() };
         assert_eq!(AppState::new(settings.clone(), store.clone()).page, PageKind::Media);
+        // IELTS is taken down for now (`addons::TAKEN_DOWN`): someone who had
+        // it switched on, and left the island on it, opens on the first tab
+        // with no IELTS tab, signed in with Pro or not.
         settings.set_addon("ielts", true);
-        assert_eq!(AppState::new(settings, store).page, Ielts);
+        let mut st = AppState::new(settings, store);
+        assert_eq!(st.page, PageKind::Media);
+        assert_eq!(st.addon("ielts"), poni_core::addons::Status::Off);
+        st.oyenza.link = OyenzaLink::Connected { account: "a•••@example.com".into() };
+        st.oyenza.pro = Some(true);
+        assert!(!st.ielts_on() && !tabs(&st).contains(&Ielts));
     }
 
     #[test]

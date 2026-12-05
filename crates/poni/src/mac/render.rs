@@ -1368,7 +1368,7 @@ fn render_scene(gfx: &mut Gfx, scene: Scene, theme: Theme, notch: Option<Notch>,
             st.oyenza = fake_oyenza(&st, false);
             st.oyenza.pro = Some(true);
             st.downloader_offered = true;
-            for a in [poni_core::addons::MEETING_NOTES, poni_core::addons::IELTS, poni_core::addons::DOWNLOADER] {
+            for a in [poni_core::addons::MEETING_NOTES, poni_core::addons::DOWNLOADER] {
                 st.settings.set_addon(a.id, true);
                 st.addons.insert(a.id, AddonStatus::Ready);
             }

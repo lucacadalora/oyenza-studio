@@ -736,6 +736,12 @@ impl App {
         self.island.snap(g);
         if self.smoke.is_none() {
             self.updater = Some(crate::updates::Updater::start(paths::data_dir().join("update.json"), &mut self.st, crate::updates::unix_now()));
+            // IELTS is taken down for now (`addons::TAKEN_DOWN`), so the
+            // switch-off that cleared its files never comes: what a session
+            // of an older copy left goes here.
+            if poni_core::addons::IELTS.taken_down() {
+                services::ielts::clear_files();
+            }
         }
         let line = crate::updates::menu_line(&self.st, self.updater.is_some());
         self.menubar = Some(MenuBar::add(self.mtm, &self.menu_settings(), self.st.pinned, services::login::status(), &self.st.oyenza.link, line));

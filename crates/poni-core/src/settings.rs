@@ -320,9 +320,11 @@ impl Settings {
         }
     }
 
-    /// Is the add-on `id` switched on?
+    /// Is the add-on `id` switched on? One taken down for now
+    /// (`addons::TAKEN_DOWN`) never is, whatever the file says; the file
+    /// keeps the choice.
     pub fn addon_on(&self, id: &str) -> bool {
-        self.addons.get(id).copied().unwrap_or(false)
+        !crate::addons::taken_down(id) && self.addons.get(id).copied().unwrap_or(false)
     }
 
     pub fn set_addon(&mut self, id: &str, on: bool) {
