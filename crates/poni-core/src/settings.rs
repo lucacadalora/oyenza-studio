@@ -144,7 +144,7 @@ pub struct Settings {
     /// How Oyen talks on the IELTS page (Sopan, Gaul or Ngegas, the default).
     pub ielts_spice: Spice,
     /// Meeting notes' live words (Studio Pro): the meeting's sound also goes
-    /// to Soniox while it is recorded, and the words show as people talk.
+    /// to Jatevo AI's audio API while it is recorded, and the words show as people talk.
     /// Off until the person turns it on (`poni_core::notes_live`).
     pub notes_live: bool,
 }

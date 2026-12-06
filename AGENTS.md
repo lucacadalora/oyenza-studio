@@ -21,6 +21,12 @@ The app is Oyenza Studio; it was Oyen Poni until 0.2.0. Only the names people se
 
 Never create a repository named `lucacadalora/poni`: GitHub forwards that old name to this repository, and the add-on downloads of the 0.1.x versions go through it.
 
+## Speech-to-text is Jatevo AI's audio API
+
+Live words in Meeting notes, and any speech-to-text added later, is described as Jatevo AI's audio API wherever people read about it: the app, the website, `PRIVACY.md`, the README and the release notes. The service behind that API is never named in this repository, also not in comments, tests, commit messages or pull requests; in code, say "the speech service". The maintainer's rule (6 Dec 2026). `tools/check_wording.py` runs in CI and fails when the name appears, without carrying it itself.
+
+Only the name is left out. Every privacy fact stays: with Live words on, a meeting's sound leaves the computer during the meeting, and the page, the website and `PRIVACY.md` say so.
+
 ## Every release updates the website
 
 The landing page, https://studio.oyenza.com/, is `site/index.html`. The Website workflow (`.github/workflows/pages.yml`) publishes it whenever `site/` or `docs/brand/` changes on main. A release changes neither, so it never updates the page by itself. Every release ships with a website update, and a release isn't done until the page shows it.

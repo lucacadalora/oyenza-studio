@@ -1,22 +1,23 @@
 //! Live words for Meeting notes (Studio Pro): while a meeting is recorded,
-//! its sound also goes straight from this PC to Soniox's live speech
-//! service, and the words come back as people talk. After Stop the server
-//! only writes the notes from those words: nothing waits for the audio to
-//! go up and be heard. The recording is still made and kept, so a meeting
-//! whose live words broke off is handed over the way it always was.
+//! its sound also goes straight from this PC to the live speech service
+//! of Jatevo AI's audio API, and the words come back as people talk. After
+//! Stop the server only writes the notes from those words: nothing waits
+//! for the audio to go up and be heard. The recording is still made and
+//! kept, so a meeting whose live words broke off is handed over the way it
+//! always was.
 //!
 //! This is the part without a network: the Oyenza server's answers (it
 //! hands out a single-use key for each stream: the contract,
-//! `~/projects/studio-notes/CONTRACT.md`, "Live words"), Soniox's messages,
-//! the words so far ([`Live`]), what is sent again when a line drops, and
-//! the transcript handed over. The sockets and the worker are
-//! `services/notes_live.rs`.
+//! `~/projects/studio-notes/CONTRACT.md`, "Live words"), the speech
+//! service's messages, the words so far ([`Live`]), what is sent again when
+//! a line drops, and the transcript handed over. The sockets and the worker
+//! are `services/notes_live.rs`.
 
 use crate::notes::{Lang, Line, PATH, RATE};
 use serde_json::{json, Value};
 use std::collections::VecDeque;
 
-/// Sound kept for sending again: what Soniox hasn't made final yet. A line
+/// Sound kept for sending again: what the speech service hasn't made final yet. A line
 /// down for longer than this leaves a gap, and the meeting is handed over
 /// as audio instead.
 pub const MAX_BACKLOG: usize = RATE as usize * 120;
@@ -118,7 +119,7 @@ pub fn key_refused(status: u16, body: &str) -> Option<Off> {
     }
 }
 
-// ---------------------------------------------------------------- Soniox's side
+// ---------------------------------------------------------------- the speech service's side
 
 /// A stream's address: `wss://host[:port]/path`. Plain `ws://` only to this
 /// PC itself (the tests' stand-in).
@@ -142,7 +143,7 @@ pub fn parse_endpoint(url: &str) -> Option<Endpoint> {
 }
 
 /// The first message of a stream: 16 kHz mono PCM, Indonesian and English,
-/// voices told apart. No endpoint detection: Soniox says it spoils the
+/// voices told apart. No endpoint detection: the speech service says it spoils the
 /// speaker labels.
 pub fn start_message(model: &str, lang: Lang) -> String {
     let hints = if lang == Lang::En { ["en", "id"] } else { ["id", "en"] };
@@ -153,7 +154,7 @@ pub fn start_message(model: &str, lang: Lang) -> String {
     .to_string()
 }
 
-/// One word (or a piece of one) as Soniox gives it.
+/// One word (or a piece of one) as the speech service gives it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Word {
     pub text: String,
@@ -161,11 +162,11 @@ pub struct Word {
     pub start: u64,
     pub end: u64,
     /// The voice, counted on across streams: a new stream's labels are new
-    /// people (Soniox starts its own again at 1).
+    /// people (the speech service starts its own again at 1).
     pub who: u32,
 }
 
-/// What a message from Soniox brought.
+/// What a message from the speech service brought.
 #[derive(Debug, PartialEq)]
 pub enum Got {
     /// Words came (or nothing new): `finished` once the stream ended after
@@ -180,7 +181,7 @@ pub enum Got {
 #[derive(Default)]
 pub struct Live {
     pub done: Vec<Word>,
-    /// Words Soniox may still change (shown grey).
+    /// Words the speech service may still change (shown grey).
     pub grey: Vec<Word>,
     /// Where this stream's time 0 is in the meeting.
     base_ms: u64,
@@ -191,7 +192,7 @@ pub struct Live {
     backlog_at: u64,
     /// Up to here in the meeting nothing waits any more.
     settled_ms: u64,
-    /// Sound that never reached Soniox: the backlog overflowed while a
+    /// Sound that never reached the speech service: the backlog overflowed while a
     /// line was down, or the worker couldn't keep up.
     pub lost_ms: u64,
     /// Bumped on every change the page would show.
@@ -263,7 +264,7 @@ impl Live {
         self.first_label + i as u32 + 1
     }
 
-    /// One message from Soniox.
+    /// One message from the speech service.
     pub fn take(&mut self, body: &str) -> Got {
         let Ok(v) = serde_json::from_str::<Value>(body) else { return Got::Unreadable };
         if let Some(code) = v["error_code"].as_u64() {
@@ -299,7 +300,7 @@ impl Live {
     }
 
     /// The final words as turns: a new line when the voice changes or
-    /// after a pause. `who` is "Speaker N": v1 shows no names (Soniox's
+    /// after a pause. `who` is "Speaker N": v1 shows no names (the speech service's
     /// labels swapped in a long real meeting), and the notes writer reads
     /// the turns.
     pub fn lines(&self) -> Vec<Line> {
@@ -414,7 +415,7 @@ mod tests {
         assert_eq!(key_url("http://127.0.0.1:9", "a b"), "http://127.0.0.1:9/island/notes/a%20b/live");
         assert_eq!(parse_offer(r#"{"id":"x","live":{"left_min":540,"cap_min":600}}"#), Some(Offer { left_min: 540, cap_min: 600 }));
         assert_eq!(parse_offer(r#"{"id":"x","max_secs":10800}"#), None, "an older server, or live words off");
-        let k = parse_key(r#"{"key":"tmp","url":"wss://stt-rt.soniox.com/transcribe-websocket","model":"stt-rt-v6","open_secs":60,"max_secs":3600}"#).unwrap();
+        let k = parse_key(r#"{"key":"tmp","url":"wss://listen.example.com/transcribe-websocket","model":"live-v1","open_secs":60,"max_secs":3600}"#).unwrap();
         assert_eq!((k.key.as_str(), k.max_secs, k.open_secs), ("tmp", 3600, 60));
         assert_eq!(parse_key(r#"{"key":"","url":"wss://x/y","model":"m","max_secs":1}"#), None);
         assert_eq!(key_refused(429, r#"{"error":"live_cap","left_min":0,"cap_min":600}"#), Some(Off::Cap));
@@ -430,14 +431,14 @@ mod tests {
     #[test]
     fn stream_addresses() {
         assert_eq!(
-            parse_endpoint("wss://stt-rt.soniox.com/transcribe-websocket"),
-            Some(Endpoint { tls: true, host: "stt-rt.soniox.com".into(), port: 443, path: "/transcribe-websocket".into() })
+            parse_endpoint("wss://listen.example.com/transcribe-websocket"),
+            Some(Endpoint { tls: true, host: "listen.example.com".into(), port: 443, path: "/transcribe-websocket".into() })
         );
         assert_eq!(parse_endpoint("ws://127.0.0.1:5123/t").map(|e| (e.tls, e.port)), Some((false, 5123)));
         assert_eq!(parse_endpoint("ws://example.com/t"), None, "plain only to this PC");
         assert_eq!(parse_endpoint("https://x/y"), None);
         assert_eq!(parse_endpoint("wss://a b/y"), None);
-        let m: Value = serde_json::from_str(&start_message("stt-rt-v6", Lang::Auto)).unwrap();
+        let m: Value = serde_json::from_str(&start_message("live-v1", Lang::Auto)).unwrap();
         assert_eq!((m["sample_rate"].as_u64(), m["language_hints"][0].as_str(), m["enable_speaker_diarization"].as_bool()), (Some(16000), Some("id"), Some(true)));
         assert!(m.get("api_key").is_none(), "the key goes in the header, never in a message");
         assert_eq!(serde_json::from_str::<Value>(&start_message("m", Lang::En)).unwrap()["language_hints"][0], "en");
