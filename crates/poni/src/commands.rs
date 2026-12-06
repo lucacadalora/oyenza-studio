@@ -166,7 +166,7 @@ pub enum NotesCmd {
     /// Back to Take notes.
     Done,
     /// The Live words switch: words on the page while people talk (the
-    /// meeting's sound goes to Soniox during it), from the next meeting.
+    /// meeting's sound goes to Jatevo AI's audio API during it), from the next meeting.
     Live(bool),
 }
 

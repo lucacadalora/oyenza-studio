@@ -1,6 +1,6 @@
 //! Live words while a meeting is recorded (Meeting notes, Studio Pro, the
 //! person's own switch): the recording's mixed 16 kHz track also streams
-//! from this PC to Soniox, and the words come back as people talk. The
+//! from this PC to the speech service, and the words come back as people talk. The
 //! protocol is `poni_core::notes_live`; the line is `services/ws.rs`
 //! (WinHTTP) or `mac/services/ws.rs` (URLSession). The Mac runs this file
 //! as it is.
@@ -15,8 +15,8 @@
 //!   opens the line and reads it. The worker never waits on the network.
 //!
 //! The PC's Oyenza key is read on the line thread, as the hand-over reads it.
-//! Soniox's key comes from the server for one stream and is never kept or
-//! logged. At Stop the hand-over (`services/notes.rs`) ends the stream, and
+//! The speech service's key comes from the server for one stream and is
+//! never kept or logged. At Stop the hand-over (`services/notes.rs`) ends the stream, and
 //! the words go to the server instead of the audio when they are whole;
 //! otherwise the meeting goes up as audio, as it always did.
 
@@ -34,7 +34,7 @@ use std::time::{Duration, Instant};
 /// 1.3 MB at most), room for a stalled send.
 const QUEUE: usize = 1024;
 const CALL_TIMEOUT: Duration = Duration::from_secs(15);
-/// How long Stop waits for the last words (Soniox needs about a second
+/// How long Stop waits for the last words (the speech service needs about a second
 /// after the empty message; a new line, if one is needed, a few more).
 const END_WAIT: Duration = Duration::from_secs(15);
 /// The sound sent again after a drop goes in pieces of this many samples.

@@ -3,7 +3,7 @@
 //! may come from two threads at once. The Mac's is `mac/services/ws.rs`,
 //! with the same small API.
 //!
-//! WinHTTP and not WinRT's socket: Soniox ends a stream with an EMPTY text
+//! WinHTTP and not WinRT's socket: the speech service ends a stream with an EMPTY text
 //! message, and WinHTTP sends one as asked.
 
 use std::sync::atomic::{AtomicBool, Ordering};
