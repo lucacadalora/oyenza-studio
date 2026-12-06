@@ -142,6 +142,19 @@ pub fn reveal(path: &str) {
     NSWorkspace::sharedWorkspace().activateFileViewerSelectingURLs(&NSArray::from_retained_slice(&[url]));
 }
 
+/// Move a file to the Trash, where it can be put back (the Notes page's
+/// list). False when the Mac didn't take it.
+pub fn trash(path: &str) -> bool {
+    let url = NSURL::fileURLWithPath(&NSString::from_str(path));
+    match NSFileManager::defaultManager().trashItemAtURL_resultingItemURL_error(&url, None) {
+        Ok(()) => true,
+        Err(e) => {
+            pwarn!("couldn't move a file to the Trash: {}", e.localizedDescription());
+            false
+        }
+    }
+}
+
 /// The app was called Oyen Poni before 0.2.0, and a copy from then has the same
 /// bundle id, so Spotlight or the login item could start it instead of this one.
 /// Moves "Oyen Poni.app" from /Applications or ~/Applications to the Trash, where

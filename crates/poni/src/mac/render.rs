@@ -211,6 +211,12 @@ enum Scene {
     NotesLive,
     NotesLiveAgain,
     NotesLiveSwitch,
+    /// Meeting notes' All notes (a meeting being written on top, then eight
+    /// made-up meetings, newest first),
+    /// and Catch me up answered while Oyen listens with live words: his
+    /// lines where the words were (`pages::notes::picture_*`).
+    NotesLibrary,
+    NotesAnswer,
     /// The Diorama theme's resting pill, in that theme only: its picture
     /// at one of a day's hours, or in another of its shapes (`Rest`).
     /// Around a notch it floats below the menu bar.
@@ -367,6 +373,8 @@ const DIORAMA_NIGHT: (u8, u8) = (21, 30);
 const CAFFEINE_SCENES: [Scene; 3] = [Scene::Caffeine, Scene::CaffeineEmpty, Scene::CaffeineAdd];
 /// Meeting notes' live words, after Caffeine (so every other scene keeps its number).
 const NOTES_LIVE_SCENES: [Scene; 3] = [Scene::NotesLive, Scene::NotesLiveAgain, Scene::NotesLiveSwitch];
+/// Meeting notes' list of saved notes and a catch-up's answer, after the live words (so every other scene keeps its number).
+const NOTES_MORE_SCENES: [Scene; 2] = [Scene::NotesLibrary, Scene::NotesAnswer];
 /// The Diorama theme's resting pill, in that theme only, after the peek
 /// strip's number (which a run without a notch leaves free), so every other
 /// picture keeps its number.
@@ -385,10 +393,10 @@ const DIORAMA_SCENES: [Scene; 9] = [
 /// What every theme draws after Pill's pictures, in its order: the Japanese
 /// song, the Add-ons tab, Prayer times, Settings, the headphone pop-up,
 /// Oyenza, Power, Today signed in, Prayer times abroad, Stocks, the Update
-/// sheet, Record, the AI tab, IELTS, the Downloader, Meeting notes, Caffeine
-/// and Meeting notes' live words.
+/// sheet, Record, the AI tab, IELTS, the Downloader, Meeting notes, Caffeine,
+/// Meeting notes' live words, and its list of saved notes and a catch-up.
 fn later_scenes() -> impl Iterator<Item = Scene> {
-    let later = SETTINGS_SCENES.into_iter().chain(HEADPHONE_SCENES).chain(OYENZA_SCENES).chain(POWER_SCENES).chain(TODAY_SCENES).chain(PRAYER_WORLD_SCENES).chain(STOCKS_SCENES).chain(UPDATE_SCENES).chain(RECORD_SCENES).chain(ai_scenes()).chain(IELTS_SCENES).chain(DOWNLOAD_SCENES).chain(NOTES_SCENES).chain(CAFFEINE_SCENES).chain(NOTES_LIVE_SCENES);
+    let later = SETTINGS_SCENES.into_iter().chain(HEADPHONE_SCENES).chain(OYENZA_SCENES).chain(POWER_SCENES).chain(TODAY_SCENES).chain(PRAYER_WORLD_SCENES).chain(STOCKS_SCENES).chain(UPDATE_SCENES).chain(RECORD_SCENES).chain(ai_scenes()).chain(IELTS_SCENES).chain(DOWNLOAD_SCENES).chain(NOTES_SCENES).chain(CAFFEINE_SCENES).chain(NOTES_LIVE_SCENES).chain(NOTES_MORE_SCENES);
     JA_SCENES.into_iter().chain(ADDON_SCENES).chain(PRAYER_SCENES).chain(later)
 }
 
@@ -458,6 +466,8 @@ impl Scene {
             Scene::CaffeineAdd => "page-caffeine-add".into(),
             Scene::NotesLive => "page-notes-live".into(),
             Scene::NotesLiveAgain => "page-notes-live-again".into(),
+            Scene::NotesLibrary => "page-notes-library".into(),
+            Scene::NotesAnswer => "page-notes-answer".into(),
             Scene::NotesLiveSwitch => "page-notes-live-switch".into(),
             Scene::Diorama(r) => r.name().into(),
         }
@@ -1363,7 +1373,7 @@ fn render_scene(gfx: &mut Gfx, scene: Scene, theme: Theme, notch: Option<Notch>,
                 }
             }
         }
-        Scene::NotesListening | Scene::NotesActivity | Scene::AddonsPro | Scene::NotesLive | Scene::NotesLiveAgain | Scene::NotesLiveSwitch => {
+        Scene::NotesListening | Scene::NotesActivity | Scene::AddonsPro | Scene::NotesLive | Scene::NotesLiveAgain | Scene::NotesLiveSwitch | Scene::NotesLibrary | Scene::NotesAnswer => {
             // Signed in with Studio Pro, every Pro add-on switched on.
             st.oyenza = fake_oyenza(&st, false);
             st.oyenza.pro = Some(true);
@@ -1384,22 +1394,36 @@ fn render_scene(gfx: &mut Gfx, scene: Scene, theme: Theme, notch: Option<Notch>,
                     st.page = PageKind::Notes;
                     Mode::Expanded(PageKind::Notes)
                 }
+                Scene::NotesLibrary => {
+                    // All notes, opened on a made-up folder: nothing is read from disk.
+                    // A meeting is being written meanwhile: the row on top.
+                    st.notes.stopped(3, 1100.0);
+                    st.notes.phase = poni_core::notes::Phase::Writing { since: now - 38.5 };
+                    st.ui.notes_page.library = true;
+                    st.ui.notes_page.list = crate::pages::notes::picture_library(&st.local);
+                    st.page = PageKind::Notes;
+                    Mode::Expanded(PageKind::Notes)
+                }
                 _ => {
                     let secs = match scene {
                         Scene::NotesListening => 42.5,
-                        Scene::NotesLive | Scene::NotesLiveAgain => 187.5,
+                        Scene::NotesLive | Scene::NotesLiveAgain | Scene::NotesAnswer => 187.5,
                         _ => 754.5,
                     };
                     st.notes.started(now - secs, true, true);
                     (st.notes.mic, st.notes.pc) = (0.32, 0.55);
-                    if matches!(scene, Scene::NotesLive | Scene::NotesLiveAgain) {
+                    if matches!(scene, Scene::NotesLive | Scene::NotesLiveAgain | Scene::NotesAnswer) {
                         // Live words on, or their line down with the words
                         // kept (after `started`, which clears them). No line
                         // is opened: only what the page shows.
                         use poni_core::notes_live::State as LiveState;
                         st.settings.notes_live = true;
-                        st.notes.live = Some(if scene == Scene::NotesLive { LiveState::On } else { LiveState::Again });
+                        st.notes.live = Some(if scene == Scene::NotesLiveAgain { LiveState::Again } else { LiveState::On });
                         st.notes.words = live_words();
+                        // Catch me up, answered: his lines where the words were.
+                        if scene == Scene::NotesAnswer {
+                            st.notes.ask = crate::pages::notes::picture_answer();
+                        }
                     }
                     if scene == Scene::NotesActivity {
                         Mode::Activity(activities::Activity::Notes)

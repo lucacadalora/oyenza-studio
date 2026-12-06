@@ -155,6 +155,17 @@ impl Stand {
                 seen.finish.push(body.to_string());
                 (202, r#"{"status":"working"}"#.into())
             }
+            ("POST", [id, "ask"]) => {
+                // What came with the question: how many turns, and the question itself.
+                let v: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
+                let turns = v["transcript"].as_array().map_or(0, |t| t.len());
+                seen.log.push(format!("ask {id} {} turn(s) {}", turns.min(1), v["question"].as_str().unwrap_or("-")));
+                match v["question"].as_str() {
+                    Some("busy?") => (429, r#"{"error":"ask_busy"}"#.into()),
+                    _ if turns == 0 => (400, r#"{"error":"empty"}"#.into()),
+                    q => (200, format!(r#"{{"answer":["{} line one"," line two "]}}"#, q.unwrap_or("catch-up"))),
+                }
+            }
             ("GET", [id]) => {
                 seen.log.push(format!("view {id}"));
                 (200, r#"{"status":"done","secs":12,"notes":{"title":"Live test","lang":"en","summary":["Words came live"]},"transcript":[{"t":0,"who":"Speaker 1","text":"w0"}]}"#.into())
@@ -511,4 +522,62 @@ fn words_the_server_wont_take_give_way_to_the_audio() {
     let at = |l: &str| log.iter().position(|x| x == l).unwrap_or_else(|| panic!("{l} in {log:?}"));
     assert!(at("finish m1 live") < at("delete m1") && at("delete m1") < at("start m2") && at("start m2") < at("part m2 0") && at("part m2 0") < at("finish m2"));
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Waits for the question's answer (or its refusal) to land.
+fn answered(live: &mut LiveWords) -> Ask {
+    let until = Instant::now() + Duration::from_secs(20);
+    let mut last = Ask::None;
+    while Instant::now() < until {
+        if let Some(a) = live.asked() {
+            last = a;
+        }
+        if !matches!(last, Ask::None | Ask::Waiting { .. }) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    last
+}
+
+#[test]
+fn oyen_is_asked_about_the_meeting_so_far_while_the_words_keep_coming() {
+    let s = Stand::start(Plan::default());
+    let mut live = LiveWords::start(s.setup()).unwrap();
+    // Before anything was heard there is nothing to answer from, and nothing is sent.
+    assert!(live.ask(""));
+    assert_eq!(answered(&mut live), Ask::Failed { question: String::new(), why: asking::Problem::NoWords });
+    let f = live.feed();
+    feed(&f, 20);
+    std::thread::sleep(Duration::from_millis(600));
+    // Catch me up: the words so far go with it, and the lines come back tidy.
+    assert!(live.ask("  "));
+    match answered(&mut live) {
+        Ask::Answer { question, lines, at } => {
+            assert_eq!((question.as_str(), lines), ("", vec!["catch-up line one".to_string(), "line two".to_string()]));
+            assert!(at > 1.0, "{at}");
+        }
+        other => panic!("{other:?}"),
+    }
+    // A question, then a refusal in plain words.
+    assert!(live.ask("siapa  yang kirim?"));
+    assert!(matches!(answered(&mut live), Ask::Answer { question, .. } if question == "siapa yang kirim?"));
+    assert!(live.ask("busy?"));
+    assert_eq!(answered(&mut live), Ask::Failed { question: "busy?".into(), why: asking::Problem::Busy });
+    // Back to the words: nothing shows, and an answer on its way is dropped.
+    assert!(live.ask("late"));
+    live.ask_close();
+    std::thread::sleep(Duration::from_millis(700));
+    let mut last = Ask::Waiting { question: "?".into() };
+    while let Some(a) = live.asked() {
+        last = a;
+    }
+    assert_eq!(last, Ask::None);
+    // The line never noticed: the meeting still comes whole.
+    feed(&f, 10);
+    let h = live.finish().unwrap();
+    assert!(h.whole, "{} ms lost", h.lost_ms);
+    assert_eq!(words(&h), expected(30));
+    let asks: Vec<String> = s.logged().into_iter().filter(|l| l.starts_with("ask ")).collect();
+    assert_eq!(asks, ["ask m1 1 turn(s) -", "ask m1 1 turn(s) siapa yang kirim?", "ask m1 1 turn(s) busy?", "ask m1 1 turn(s) late"]);
 }
