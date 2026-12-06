@@ -4620,6 +4620,9 @@ impl App {
         if let Some((state, words)) = self.notes_live.as_mut().and_then(|l| l.changed()) {
             (self.st.notes.live, self.st.notes.words) = (Some(state), words);
         }
+        if let Some(ask) = self.notes_live.as_mut().and_then(|l| l.asked()) {
+            self.st.notes.ask = ask;
+        }
     }
 
     /// A press on the Notes page.
@@ -4657,6 +4660,70 @@ impl App {
                     let md = poni_core::notes::markdown(&last.notes, &last.started, false);
                     services::clipboard::set_text(self.hwnd, &md);
                     self.st.ui.notes_note = Some(("Copied".into(), now + 2.0));
+                }
+            }
+            NotesCmd::Ask | NotesCmd::CatchUp => {
+                use poni_core::notes_ask::{tidy, Ask, Problem};
+                let question = if c == NotesCmd::Ask { tidy(&std::mem::take(&mut self.st.ui.notes_page.ask)) } else { String::new() };
+                self.st.ui.notes_page.answer_scroll = 0.0;
+                // The live words' worker answers; without one (they stopped for this meeting) there is nothing to read back.
+                if !self.notes_live.as_ref().is_some_and(|l| l.ask(&question)) {
+                    self.st.notes.ask = Ask::Failed { question, why: Problem::NotOffered };
+                }
+            }
+            NotesCmd::AskClose => {
+                if let Some(l) = &self.notes_live {
+                    l.ask_close();
+                }
+                self.st.notes.ask = Default::default();
+            }
+            NotesCmd::AskCopy => {
+                if let Some(text) = self.st.notes.ask.text() {
+                    services::clipboard::set_text(self.hwnd, &text);
+                    self.st.ui.notes_note = Some(("Copied".into(), now + 2.0));
+                }
+            }
+            NotesCmd::Library(true) => self.st.ui.notes_page.open(),
+            NotesCmd::Library(false) => self.st.ui.notes_page.close(),
+            NotesCmd::OpenAt(i) => {
+                if let Some(e) = self.st.ui.notes_page.at(i) {
+                    crate::shell::open(&e.file);
+                }
+            }
+            NotesCmd::RevealAt(i) => {
+                if let Some(e) = self.st.ui.notes_page.at(i) {
+                    crate::shell::reveal(&e.file);
+                }
+            }
+            NotesCmd::CopyAt(i) => {
+                if let Some(md) = self.st.ui.notes_page.at(i).and_then(services::notes::library_copy) {
+                    services::clipboard::set_text(self.hwnd, &md);
+                    self.st.ui.notes_note = Some(("Copied".into(), now + 2.0));
+                }
+            }
+            NotesCmd::RenameAt(i) => {
+                self.st.ui.notes_page.rename(i);
+                crate::pages::notes::forget_gone(&mut self.st);
+            }
+            NotesCmd::DeleteAt(i) => {
+                if let Some(file) = self.st.ui.notes_page.at(i).map(|e| e.file.clone()) {
+                    if crate::shell::trash(&file) {
+                        pinfo!("notes: a saved meeting went to the Recycle Bin");
+                    }
+                }
+                self.st.ui.notes_page.reload();
+                crate::pages::notes::forget_gone(&mut self.st);
+            }
+            NotesCmd::DeleteLast => {
+                self.st.ui.notes_page.binning = false;
+                if let Some(file) = self.st.notes.last.as_ref().map(|l| l.file.clone()) {
+                    if crate::shell::trash(&file) {
+                        pinfo!("notes: the notes just saved went to the Recycle Bin");
+                    } else if std::path::Path::new(&file).exists() {
+                        self.st.ui.notes_note = Some(("Couldn't move it to the Recycle Bin".into(), now + 4.0));
+                    }
+                    // Gone (also when it was already taken away by hand): back to Take notes.
+                    crate::pages::notes::forget_gone(&mut self.st);
                 }
             }
         }
@@ -4752,6 +4819,10 @@ impl App {
             self.notes_take = None;
             self.st.ui.notes_kept = false;
             self.st.ui.notes_saved_at = now;
+            // All notes is open: the meeting's row gives way to its file.
+            if self.st.ui.notes_page.library {
+                self.st.ui.notes_page.reload();
+            }
         }
         if let Some((title, subtitle, good)) = end {
             if !(self.expanded && self.st.page == PageKind::Notes) {

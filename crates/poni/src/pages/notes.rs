@@ -10,15 +10,26 @@
 //! - Before a meeting: Oyen beside the record button, what he hears (the
 //!   microphone and the PC's own sound: a call in Meet, Zoom or Teams, with
 //!   no bot joining it), and the notes saved last with Open.
+//! - All notes, in the same corner of every state but listening: every
+//!   meeting saved in the notes folder, newest first
+//!   (`poni_core::notes_library`), with Search; a row opens its file, and
+//!   under the pointer it can be copied, shown in its folder, given a new
+//!   title or moved to the bin. A meeting on its way (going up, being
+//!   written, or kept after something went wrong) is the row on top, and
+//!   takes the page back to it. The folder is read when the list opens,
+//!   and again when a meeting's notes are saved.
 //! - Listening: his head lifts with the voices, the time under him, a bar
 //!   for each source, and Stop. With Live words on (the person's switch on
 //!   the page before a meeting, off until they turn it on), the words show
 //!   under the bars as people talk (`poni_core::notes_live`): final ones
 //!   in white, ones that may still change in grey, the newest at the
-//!   bottom. Only here: the closed island never shows words.
+//!   bottom. Only here: the closed island never shows words. Under them,
+//!   a line to ask Oyen about the meeting so far and Catch me up, for
+//!   someone who fell behind (`poni_core::notes_ask`): his answer takes
+//!   the words' place until Back, and he keeps listening meanwhile.
 //! - After Stop: the meeting going up, then Oyen writing.
 //! - The notes: the title, the summary's first lines, how many action
-//!   items, and Open, Copy, the folder and a new meeting.
+//!   items, and Open, Copy, the folder, the bin (it asks once) and Done.
 //! - What went wrong, in plain words, with Try again while the recording
 //!   is kept.
 //!
@@ -31,9 +42,12 @@ use crate::gfx::{TextStyle, Weight};
 use crate::icons::Icon;
 use crate::oyen::{self, Coach as Oyen};
 use crate::state::{AppState, OyenzaLink};
-use crate::ui::{wid, PillStyle, Ui, PILL_GAP, PILL_SMALL};
+use crate::ui::{wid, wid_n, PillStyle, Ui, PILL_GAP, PILL_SMALL};
+use poni_core::datetime::LocalDateTime;
 use poni_core::geom::{palette, Color, Point, Rect};
 use poni_core::notes::{fmt_length, CaptureIssue, Phase, Problem};
+use poni_core::notes_ask::{Ask, MAX_QUESTION};
+use poni_core::notes_library::{self as lib, Entry};
 use poni_core::notes_live::{Off as LiveOff, State as LiveState};
 
 /// Every state is this tall, so the island never jumps between them.
@@ -58,14 +72,98 @@ const MIC_SETTINGS: &str =
     if cfg!(target_os = "macos") { "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone" } else { "ms-settings:privacy-microphone" };
 /// What the computer's own sound is called on this one.
 const OWN_SOUND: &str = if cfg!(target_os = "macos") { "the Mac's sound" } else { "the PC's sound" };
+/// The list of saved notes is taller: six rows under its search line.
+const LIB_HEIGHT: f32 = 236.0;
+const LIB_TOP: f32 = 40.0;
+const LIB_ROW: f32 = 32.0;
+/// A row's date and time, and its length at the far end.
+const WHEN_W: f32 = 128.0;
+const MINS_W: f32 = 56.0;
+const ROW_BUTTON: f32 = 26.0;
+/// The line to ask Oyen on, under the live words.
+const ASK_H: f32 = 28.0;
+/// Where a deleted file goes on this computer.
+const BIN: &str = if cfg!(target_os = "macos") { "Trash" } else { "Recycle Bin" };
 const SIGN_IN_TITLE: &str = "Meeting notes by Oyen";
 const SIGN_IN_BODY: &str = "One click and Oyen listens to your meeting, Meet, Zoom, Teams or in the room, then writes the notes and the transcript. Sign in to Oyenza to start.";
 
+/// What the page keeps between frames: the list of saved notes while it
+/// shows, and the question being typed while Oyen listens.
+#[derive(Clone, Debug, Default)]
+pub struct NotesUi {
+    /// All notes is open.
+    pub library: bool,
+    /// The meetings in the notes folder, newest first, as last read.
+    pub list: Vec<Entry>,
+    pub query: String,
+    pub scroll: f32,
+    /// The row being given a new title (its place in `list`), and the title typed.
+    pub renaming: Option<(u16, String)>,
+    /// The row asked about before it goes to the bin.
+    pub deleting: Option<u16>,
+    /// The notes just saved are asked about before they go to the bin.
+    pub binning: bool,
+    /// The question to Oyen, and how far his answer is scrolled.
+    pub ask: String,
+    pub answer_scroll: f32,
+}
+
+impl NotesUi {
+    /// All notes opens: the folder is read now.
+    pub fn open(&mut self) {
+        (self.library, self.scroll) = (true, 0.0);
+        self.query.clear();
+        self.reload();
+    }
+
+    pub fn close(&mut self) {
+        *self = NotesUi { ask: std::mem::take(&mut self.ask), ..Default::default() };
+    }
+
+    /// The folder again, after a file changed.
+    pub fn reload(&mut self) {
+        self.list = crate::services::notes::library(&crate::paths::notes_dir());
+        (self.renaming, self.deleting) = (None, None);
+    }
+
+    pub fn at(&self, i: u16) -> Option<&Entry> {
+        self.list.get(i as usize)
+    }
+
+    /// The title typed for row `i` goes into its file and its name.
+    pub fn rename(&mut self, i: u16) {
+        let title = self.renaming.take().filter(|(n, _)| *n == i).map(|(_, t)| t).unwrap_or_default();
+        if let Some(e) = self.at(i).filter(|e| !title.trim().is_empty() && e.title != title.trim()) {
+            crate::services::notes::library_rename(e, &title);
+        }
+        self.reload();
+    }
+}
+
+/// The notes saved last are forgotten once their file is gone (moved to
+/// the bin or given a new name from the list); the page showing them goes
+/// back to Take notes.
+pub fn forget_gone(st: &mut AppState) {
+    if st.notes.last.as_ref().is_some_and(|l| !std::path::Path::new(&l.file).exists()) {
+        st.notes.last = None;
+        if st.notes.phase == Phase::Ready {
+            st.notes.reset();
+        }
+    }
+}
+
+/// All notes shows: any time but while Oyen listens (Stop is on his page).
+fn library_shows(st: &AppState) -> bool {
+    st.ui.notes_page.library && !st.notes.listening() && (st.studio_pro() != Some(false) || st.notes.phase != Phase::Idle || st.ui.notes_kept)
+}
+
 pub fn height(st: &AppState) -> f32 {
-    if signed_in(st) || st.notes.live() {
-        HEIGHT
-    } else {
+    if !(signed_in(st) || st.notes.live()) {
         SIGNED_OUT_H
+    } else if library_shows(st) {
+        LIB_HEIGHT
+    } else {
+        HEIGHT
     }
 }
 
@@ -90,6 +188,17 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
         draw_pro(ui, st, Rect::new(area.x, area.y, area.w, HEIGHT));
         return;
     }
+    // A meeting started with the list open: Oyen's page, with Stop.
+    if st.notes.listening() && st.ui.notes_page.library {
+        st.ui.notes_page.close();
+    }
+    if st.notes.phase != Phase::Ready {
+        st.ui.notes_page.binning = false;
+    }
+    if library_shows(st) {
+        draw_library(ui, st, Rect::new(area.x, area.y, area.w, LIB_HEIGHT));
+        return;
+    }
     // Fixed layout height: the island's spring may still be opening.
     let area = Rect::new(area.x, area.y, area.w, HEIGHT);
     let left = Rect::new(area.x, area.y, LEFT_W, area.h);
@@ -107,14 +216,28 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect) {
         ui.request_live();
     }
     draw_button(ui, st, &phase, Point::new(left.center().x, left.y + BUTTON_Y));
+    // All notes keeps its corner in every state but listening; each state's
+    // first line stops short of it.
+    let all = if matches!(phase, Phase::Listening { .. }) { 0.0 } else { draw_all_notes(ui, st, right) + 10.0 };
     match phase {
-        Phase::Idle => draw_idle(ui, st, right),
+        Phase::Idle => draw_idle(ui, st, right, all),
         Phase::Listening { .. } => draw_listening(ui, st, right),
-        Phase::Sending { sent, parts } => draw_sending(ui, right, sent, parts),
-        Phase::Writing { since } => draw_writing(ui, st, right, since),
-        Phase::Ready => draw_ready(ui, st, right),
-        Phase::Failed(p) => draw_failed(ui, st, right, p),
+        Phase::Sending { sent, parts } => draw_sending(ui, right, sent, parts, all),
+        Phase::Writing { since } => draw_writing(ui, st, right, since, all),
+        Phase::Ready => draw_ready(ui, st, right, all),
+        Phase::Failed(p) => draw_failed(ui, st, right, p, all),
     }
+}
+
+/// All notes, in the top corner of the right column: every meeting saved
+/// so far and the one on its way. Its width.
+fn draw_all_notes(ui: &mut Ui, st: &mut AppState, right: Rect) -> f32 {
+    let w = ui.pill_width("All notes", true, true);
+    let col = right.w.min(420.0);
+    if ui.pill(wid("notes.all"), Rect::new(right.x + col - w, right.y, w, PILL_SMALL), "All notes", Some(Icon::Notes), PillStyle::Utility).clicked {
+        st.cmd(Command::Notes(NotesCmd::Library(true)));
+    }
+    w
 }
 
 /// Signed in without Studio Pro: Oyen, what the notes do, and that they're
@@ -213,15 +336,16 @@ fn buttons(ui: &mut Ui, x: f32, y: f32, list: &[(&str, &str, Option<Icon>, PillS
         .collect()
 }
 
-fn draw_idle(ui: &mut Ui, st: &mut AppState, r: Rect) {
+fn draw_idle(ui: &mut Ui, st: &mut AppState, r: Rect, all: f32) {
     let r = Rect::new(r.x, r.y + 4.0, r.w.min(420.0), r.h);
-    let y = headline(ui, r, "Oyen takes your meeting notes");
+    let y = headline(ui, Rect::new(r.x, r.y, r.w - all, r.h), "Oyen takes your meeting notes");
     let body = if cfg!(target_os = "macos") {
         "He listens to your microphone and your Mac's sound, so a call in Meet, Zoom or Teams is heard with no bot joining. Stop when it's over: the notes and the transcript are saved to Documents \u{203a} Oyenza Studio \u{203a} Notes."
     } else {
         "He listens to your microphone and your PC's sound, so a call in Meet, Zoom or Teams is heard with no bot joining. Stop when it's over: the notes and the transcript are saved to Documents \u{203a} Oyenza Studio \u{203a} Notes."
     };
-    let y = para(ui, Rect::new(r.x, y + 6.0, r.w, 80.0), body, palette::TEXT_DIM);
+    // The whole width, so clear of All notes above it.
+    let y = para(ui, Rect::new(r.x, y + 12.0, r.w, 80.0), body, palette::TEXT_DIM);
     // Live words: the person's own switch, and where the sound goes with it on.
     let on = st.settings.notes_live;
     let label = if on { "Live words on" } else { "Live words off" };
@@ -230,7 +354,7 @@ fn draw_idle(ui: &mut Ui, st: &mut AppState, r: Rect) {
     if ui.pill(wid("notes.live"), Rect::new(r.x, y + 8.0, w, PILL_SMALL), label, on.then_some(Icon::Check), style).clicked {
         st.cmd(Command::Notes(NotesCmd::Live(!on)));
     }
-    let says = "See the words as people talk. The sound goes to Soniox during the meeting.";
+    let says = "See the words as people talk. The sound goes to Jatevo AI's audio API during the meeting.";
     let cap = TextStyle::caption().color(palette::TEXT_FAINT).wrap().top();
     ui.c.text(says, Rect::new(r.x + w + 10.0, y + 7.0, (r.w - w - 10.0).max(0.0), 32.0), &cap);
     let y = y + 8.0 + PILL_SMALL;
@@ -241,51 +365,377 @@ fn draw_idle(ui: &mut Ui, st: &mut AppState, r: Rect) {
         Some((title, secs)) => {
             let line = format!("Last: {title} \u{b7} {} min", (secs as f32 / 60.0).round().max(1.0));
             let w = ui.pill_width("Open", true, true);
-            ui.c.text(&line, Rect::new(foot.x, foot.y, foot.w - w - 10.0, foot.h), &TextStyle::footnote().color(palette::TEXT_DIM));
+            let text = Rect::new(foot.x, foot.y, (foot.w - w - 10.0).max(0.0), foot.h);
+            ui.c.clip(text);
+            ui.c.text(&line, text, &TextStyle::footnote().color(palette::TEXT_DIM));
+            ui.c.unclip();
             if ui.pill(wid("notes.open-last"), Rect::new(foot.right() - w, foot.y, w, PILL_SMALL), "Open", Some(Icon::Open), PillStyle::Utility).clicked {
                 st.cmd(Command::Notes(NotesCmd::Open));
             }
         }
         None => {
-            para(ui, Rect::new(r.x, (y + 10.0).max(foot.y + 6.0), r.w, 30.0), "Let people know you're taking notes.", palette::TEXT_FAINT);
+            para(ui, Rect::new(r.x, (y + 10.0).max(foot.y + 6.0), foot.w, 30.0), "Let people know you're taking notes.", palette::TEXT_FAINT);
         }
     }
 }
 
+// ---------------------------------------------------------------- all notes
+
+/// Every meeting saved so far: back, Search and the folder on top, then
+/// the list, newest first.
+fn draw_library(ui: &mut Ui, st: &mut AppState, area: Rect) {
+    let back = "\u{2039} Back";
+    let back_w = ui.pill_width(back, false, true);
+    if ui.pill(wid("notes.lib-back"), Rect::new(area.x, area.y + 2.0, back_w, PILL_SMALL), back, None, PillStyle::Utility).clicked {
+        ui.blur();
+        st.cmd(Command::Notes(NotesCmd::Library(false)));
+    }
+    // "Copied" takes the folder button's place for its moment.
+    let copied = st.ui.notes_note.as_ref().is_some_and(|(_, until)| ui.now < *until);
+    let (label, icon, style) = if copied { ("Copied", Icon::Check, PillStyle::Primary(ACCENT)) } else { ("Folder", Icon::Folder, PillStyle::Utility) };
+    let folder_w = ui.pill_width("Folder", true, true).max(ui.pill_width("Copied", true, true));
+    if ui.pill(wid("notes.lib-folder"), Rect::new(area.right() - folder_w, area.y + 2.0, folder_w, PILL_SMALL), label, Some(icon), style).clicked {
+        st.cmd(Command::Notes(NotesCmd::Folder));
+    }
+    let total = st.ui.notes_page.list.len();
+    let hint = match total {
+        0 => "Search".to_string(),
+        1 => "Search 1 meeting".to_string(),
+        n => format!("Search {n} meetings"),
+    };
+    let field = Rect::new(area.x + back_w + 10.0, area.y, (area.w - back_w - folder_w - 20.0).max(0.0), 32.0);
+    if ui.text_input_row(wid("notes.search"), field, &mut st.ui.notes_page.query, &hint, 60, ACCENT, Some(Icon::Search)).changed {
+        let p = &mut st.ui.notes_page;
+        (p.scroll, p.renaming, p.deleting) = (0.0, None, None);
+    }
+
+    let mut view = Rect::new(area.x, area.y + LIB_TOP, area.w, LIB_HEIGHT - LIB_TOP);
+    // A meeting on its way stays on top while nothing is searched: its row
+    // takes the page back to it.
+    if st.ui.notes_page.query.trim().is_empty() {
+        if let Some((when, line)) = under_way(st) {
+            if draw_under_way(ui, st, Rect::new(view.x, view.y, view.w, LIB_ROW), when, &line) {
+                ui.blur();
+                st.cmd(Command::Notes(NotesCmd::Library(false)));
+            }
+            view = Rect::new(view.x, view.y + LIB_ROW, view.w, view.h - LIB_ROW);
+        }
+    }
+    let shown: Vec<u16> = st.ui.notes_page.list.iter().enumerate().filter(|(_, e)| lib::matches(e, &st.ui.notes_page.query)).map(|(i, _)| i as u16).collect();
+    if shown.is_empty() {
+        let (title, hint) = if total == 0 { ("No notes yet", "Take notes in a meeting and they are kept here") } else { ("Nothing matches", "Try a word from the title, or a date like 2026-12") };
+        super::empty_state(ui, view, Icon::Notes, title, hint);
+        return;
+    }
+    let max_scroll = (shown.len() as f32 * LIB_ROW - view.h).max(0.0);
+    let notches = ui.wheel_in(view);
+    let p = &mut st.ui.notes_page;
+    p.scroll = (p.scroll - notches * LIB_ROW * 2.0).clamp(0.0, max_scroll);
+    let scroll = p.scroll;
+    // A row half under the top line takes no press meant for Search.
+    let active = ui.hovered(view);
+    let today = st.local;
+    let mut cmd = None;
+    ui.c.clip(view);
+    for (n, &i) in shown.iter().enumerate().skip((scroll / LIB_ROW) as usize) {
+        let y = view.y + n as f32 * LIB_ROW - scroll;
+        if y >= view.bottom() {
+            break;
+        }
+        let Some(e) = st.ui.notes_page.at(i).cloned() else { continue };
+        cmd = draw_entry(ui, st, Rect::new(view.x, y, view.w, LIB_ROW), active, i, &e, &today).or(cmd);
+    }
+    ui.c.unclip();
+    if max_scroll > 0.0 {
+        // Where the list stands, down its edge.
+        let h = (view.h * view.h / (shown.len() as f32 * LIB_ROW)).max(18.0);
+        let y = view.y + (view.h - h) * scroll / max_scroll;
+        ui.c.fill_rrect(Rect::new(view.right() - 3.0, y, 3.0, h), 1.5, Color::white(0.16));
+    }
+    if let Some(c) = cmd {
+        st.cmd(Command::Notes(c));
+    }
+}
+
+/// The meeting that isn't in the folder yet, for the list's first row:
+/// "Now" and what is being done with it, or that its recording is kept and
+/// why (the page behind the list has Try again and Throw away).
+fn under_way(st: &AppState) -> Option<(&'static str, String)> {
+    match &st.notes.phase {
+        Phase::Sending { sent, parts } if *parts > 1 => Some(("Now", format!("Sending the meeting to Oyen \u{b7} part {} of {parts}", (sent + 1).min(*parts)))),
+        Phase::Sending { .. } => Some(("Now", "Sending the meeting to Oyen".into())),
+        Phase::Writing { .. } => Some(("Now", "Oyen is writing these notes\u{2026}".into())),
+        Phase::Failed(p) if st.ui.notes_kept => Some(("Recording kept", p.title().to_string())),
+        _ => None,
+    }
+}
+
+/// That row: a dot in Oyen's orange while the notes are on their way (grey
+/// for a recording that waits), the line, and the meeting's length. True
+/// when it was pressed.
+fn draw_under_way(ui: &mut Ui, st: &AppState, row: Rect, when: &str, line: &str) -> bool {
+    let inner = Rect::new(row.x, row.y + 1.0, row.w - 8.0, row.h - 2.0);
+    let resp = ui.button(wid("notes.row-now"), inner);
+    if resp.hovered || resp.pressed {
+        ui.c.fill_rrect(inner, 9.0, palette::SURFACE);
+    }
+    let going = st.notes.live();
+    let tint = if going { ACCENT } else { palette::TEXT_DIM };
+    ui.c.fill_circle(Point::new(inner.x + 14.0, row.center().y), 3.5, tint);
+    ui.c.text(when, Rect::new(inner.x + 24.0, row.y, WHEN_W - 14.0, row.h), &TextStyle::footnote().weight(Weight::Semibold).color(tint));
+    let x = inner.x + 10.0 + WHEN_W + 8.0;
+    let right = inner.right() - 4.0;
+    let title = Rect::new(x, row.y, (right - MINS_W - 8.0 - x).max(0.0), row.h);
+    ui.c.clip(title);
+    ui.c.text(line, title, &TextStyle::footnote().weight(Weight::Semibold));
+    ui.c.unclip();
+    if st.notes.secs > 0.0 {
+        let mins = (st.notes.secs / 60.0).round().max(1.0);
+        ui.c.text(&format!("{mins} min"), Rect::new(right - MINS_W, row.y, MINS_W, row.h), &TextStyle::footnote().tabular().right().color(palette::TEXT_FAINT));
+    }
+    resp.clicked
+}
+
+/// One meeting's row: when, its title, its length. A press opens the
+/// file; under the pointer the length gives way to Copy, the folder, a
+/// new title and the bin. A new title is typed in the row, and the bin
+/// asks once, in the row.
+fn draw_entry(ui: &mut Ui, st: &mut AppState, row: Rect, active: bool, i: u16, e: &Entry, today: &LocalDateTime) -> Option<NotesCmd> {
+    let inner = Rect::new(row.x, row.y + 1.0, row.w - 8.0, row.h - 2.0);
+    let renaming = matches!(&st.ui.notes_page.renaming, Some((n, _)) if *n == i);
+    let deleting = st.ui.notes_page.deleting == Some(i);
+    let hovered = active && ui.hovered(inner);
+    if hovered || renaming || deleting {
+        ui.c.fill_rrect(inner, 9.0, palette::SURFACE);
+    }
+    let when = format!("{} \u{b7} {:02}:{:02}", lib::day_label(&e.started, today), e.started.hour, e.started.minute);
+    ui.c.text(&when, Rect::new(inner.x + 10.0, row.y, WHEN_W, row.h), &TextStyle::footnote().tabular().color(palette::TEXT_DIM));
+    let x = inner.x + 10.0 + WHEN_W + 8.0;
+    let right = inner.right() - 4.0;
+    let by = row.y + (row.h - ROW_BUTTON) / 2.0;
+    let title_st = TextStyle::footnote().weight(Weight::Semibold);
+    if renaming {
+        let (save_w, cancel_w) = (ui.pill_width("Save", false, true), ui.pill_width("Cancel", false, true));
+        let field = Rect::new(x - 10.0, by, (right - save_w - cancel_w - 2.0 * PILL_GAP - x + 10.0).max(40.0), ROW_BUTTON);
+        let mut buf = st.ui.notes_page.renaming.take().map(|(_, t)| t).unwrap_or_default();
+        let typed = ui.text_input(wid("notes.rename"), field, &mut buf, "Title", lib::MAX_TITLE);
+        let save = ui.pill(wid("notes.rename-save"), Rect::new(right - cancel_w - PILL_GAP - save_w, by, save_w, ROW_BUTTON), "Save", None, PillStyle::Primary(ACCENT)).clicked;
+        let cancel = ui.pill(wid("notes.rename-cancel"), Rect::new(right - cancel_w, by, cancel_w, ROW_BUTTON), "Cancel", None, PillStyle::Utility).clicked;
+        if cancel || typed.cancelled {
+            ui.blur();
+            return None;
+        }
+        st.ui.notes_page.renaming = Some((i, buf));
+        if save || typed.submitted {
+            ui.blur();
+            return Some(NotesCmd::RenameAt(i));
+        }
+        return None;
+    }
+    if deleting {
+        let ask = format!("Move to {BIN}?");
+        let (move_w, keep_w) = (ui.pill_width("Move", true, true), ui.pill_width("Keep", false, true));
+        let ask_w = ui.c.measure(&ask, &TextStyle::footnote(), 300.0).0 + 2.0;
+        let acts = right - keep_w - PILL_GAP - move_w - 10.0 - ask_w;
+        let title = Rect::new(x, row.y, (acts - 8.0 - x).max(0.0), row.h);
+        ui.c.clip(title);
+        ui.c.text(&e.title, title, &title_st);
+        ui.c.unclip();
+        ui.c.text(&ask, Rect::new(acts, row.y, ask_w, row.h), &TextStyle::footnote().color(palette::TEXT_DIM));
+        let go = ui.pill(wid("notes.bin-move"), Rect::new(right - keep_w - PILL_GAP - move_w, by, move_w, ROW_BUTTON), "Move", Some(Icon::Trash), PillStyle::Primary(REC)).clicked;
+        if ui.pill(wid("notes.bin-keep"), Rect::new(right - keep_w, by, keep_w, ROW_BUTTON), "Keep", None, PillStyle::Utility).clicked {
+            st.ui.notes_page.deleting = None;
+        }
+        return go.then_some(NotesCmd::DeleteAt(i));
+    }
+    // Four round buttons under the pointer; the length otherwise.
+    let acts_w = 4.0 * ROW_BUTTON + 3.0 * 2.0;
+    let title = Rect::new(x, row.y, (right - if hovered { acts_w } else { MINS_W } - 8.0 - x).max(0.0), row.h);
+    ui.c.clip(title);
+    ui.c.text(&e.title, title, &title_st);
+    ui.c.unclip();
+    if !hovered {
+        if let Some(mins) = e.mins {
+            ui.c.text(&format!("{mins} min"), Rect::new(right - MINS_W, row.y, MINS_W, row.h), &TextStyle::footnote().tabular().right().color(palette::TEXT_FAINT));
+        }
+        return None;
+    }
+    let mut out = None;
+    if ui.button(wid_n("notes.row", i as u64), Rect::new(inner.x, inner.y, (title.right() - inner.x).max(0.0), inner.h)).clicked {
+        out = Some(NotesCmd::OpenAt(i));
+    }
+    let mut bx = right - acts_w;
+    for (id, icon) in [("notes.row-copy", Icon::Copy), ("notes.row-folder", Icon::Folder), ("notes.row-rename", Icon::Pencil), ("notes.row-bin", Icon::Trash)] {
+        if ui.icon_button(wid_n(id, i as u64), Rect::new(bx, by, ROW_BUTTON, ROW_BUTTON), icon, palette::TEXT_DIM, 15.0).clicked {
+            match icon {
+                Icon::Copy => out = Some(NotesCmd::CopyAt(i)),
+                Icon::Folder => out = Some(NotesCmd::RevealAt(i)),
+                Icon::Pencil => {
+                    let p = &mut st.ui.notes_page;
+                    (p.renaming, p.deleting) = (Some((i, e.title.chars().take(lib::MAX_TITLE).collect())), None);
+                    ui.focus_text(wid("notes.rename"), e.title.chars().count().min(lib::MAX_TITLE));
+                }
+                _ => {
+                    let p = &mut st.ui.notes_page;
+                    (p.renaming, p.deleting) = (None, Some(i));
+                }
+            }
+        }
+        bx += ROW_BUTTON + 2.0;
+    }
+    out
+}
+
 fn draw_listening(ui: &mut Ui, st: &mut AppState, r: Rect) {
     let r = Rect::new(r.x, r.y + 4.0, r.w.min(420.0), r.h);
+    // A question to Oyen, or his answer, takes the words' place until Back.
+    if st.notes.ask != Ask::None {
+        draw_asked(ui, st, r);
+        ui.request_live();
+        return;
+    }
     let y = headline(ui, r, "Oyen is listening");
     let live = st.notes.live;
-    // With live words the bars sit right under the headline: the words get the room.
-    let (y, row) = match live {
-        Some(_) => (y + 8.0, METER_ROW_LIVE),
-        None => (para(ui, Rect::new(r.x, y + 4.0, r.w, 40.0), "Stop when the meeting ends, and he'll write it up.", palette::TEXT_DIM) + 14.0, METER_ROW),
-    };
     let rows = [("You", "microphone", st.notes.mic_on, st.notes.mic), ("The call", OWN_SOUND, st.notes.pc_on, st.notes.pc)];
-    for (i, (name, source, on, level)) in rows.into_iter().enumerate() {
-        let ry = y + i as f32 * row;
-        let label = TextStyle::footnote().weight(Weight::Semibold);
-        ui.c.text(name, Rect::new(r.x, ry, 70.0, 16.0), &label);
-        let bar = Rect::new(r.x + 74.0, ry + 5.0, (r.w - 74.0).max(0.0), BAR_H);
+    let label = TextStyle::footnote().weight(Weight::Semibold);
+    let meter = |ui: &mut Ui, bar: Rect, ry: f32, source: &str, on: bool, level: f32| {
         if on {
             ui.c.fill_rrect(bar, BAR_H / 2.0, palette::SURFACE);
             // A square-root scale, so quiet speech still moves the bar.
             let w = (bar.w * level.clamp(0.0, 1.0).sqrt()).max(BAR_H);
             ui.c.fill_rrect(Rect::new(bar.x, bar.y, w, bar.h), BAR_H / 2.0, ACCENT);
         } else {
-            let off = format!("No {source}");
-            ui.c.text(&off, Rect::new(bar.x, ry, bar.w, 16.0), &TextStyle::footnote().color(palette::TEXT_FAINT));
+            ui.c.text(&format!("No {source}"), Rect::new(bar.x, ry, bar.w, 16.0), &TextStyle::footnote().color(palette::TEXT_FAINT));
         }
+    };
+    let Some(state) = live else {
+        let y = para(ui, Rect::new(r.x, y + 4.0, r.w, 40.0), "Stop when the meeting ends, and he'll write it up.", palette::TEXT_DIM) + 14.0;
+        for (i, (name, source, on, level)) in rows.into_iter().enumerate() {
+            let ry = y + i as f32 * METER_ROW;
+            ui.c.text(name, Rect::new(r.x, ry, 70.0, 16.0), &label);
+            meter(ui, Rect::new(r.x + 74.0, ry + 5.0, (r.w - 74.0).max(0.0), BAR_H), ry, source, on, level);
+        }
+        let says = "Let people know you're taking notes. To ask Oyen what you missed mid-meeting, turn on Live words before you start.";
+        para(ui, Rect::new(r.x, y + 2.0 * METER_ROW + 4.0, r.w, 32.0), says, palette::TEXT_FAINT);
+        // The bars follow the voices.
+        ui.request_live();
+        return;
+    };
+    // With live words the two bars share one line right under the headline:
+    // the words and the line to ask on get the room.
+    let ry = y + 8.0;
+    let half = (r.w - 16.0) / 2.0;
+    for (i, (name, source, on, level)) in rows.into_iter().enumerate() {
+        let x = r.x + i as f32 * (half + 16.0);
+        let name_w = if i == 0 { 30.0 } else { 54.0 };
+        ui.c.text(name, Rect::new(x, ry, name_w, 16.0), &label);
+        meter(ui, Rect::new(x + name_w + 4.0, ry + 5.0, (half - name_w - 4.0).max(0.0), BAR_H), ry, source, on, level);
     }
-    let foot = y + 2.0 * row + 6.0;
-    match live {
-        Some(state) => draw_words(ui, st, Rect::new(r.x, foot - 2.0, r.w, (r.y - 4.0 + HEIGHT - 6.0 - (foot - 2.0)).max(0.0)), state),
-        None => {
-            para(ui, Rect::new(r.x, foot, r.w, 30.0), "Let people know you're taking notes.", palette::TEXT_FAINT);
-        }
+    let top = ry + METER_ROW_LIVE + 2.0;
+    let bottom = r.y - 4.0 + HEIGHT - 6.0;
+    // Oyen can be asked while the words come (not once they stopped for this meeting).
+    let asking = !matches!(state, LiveState::Off(_));
+    let words_bottom = if asking { bottom - ASK_H - 6.0 } else { bottom };
+    draw_words(ui, st, Rect::new(r.x, top, r.w, (words_bottom - top).max(0.0)), state);
+    if asking {
+        draw_ask_line(ui, st, Rect::new(r.x, bottom - ASK_H, r.w, ASK_H));
     }
     // The bars follow the voices.
     ui.request_live();
+}
+
+/// Under the live words: a question to Oyen (Enter sends it), and Catch
+/// me up for someone who fell behind.
+fn draw_ask_line(ui: &mut Ui, st: &mut AppState, r: Rect) {
+    let catch_w = ui.pill_width("Catch me up", false, true);
+    let field = Rect::new(r.x, r.y, (r.w - catch_w - PILL_GAP).max(0.0), r.h);
+    let typed = ui.text_input_row(wid("notes.ask"), field, &mut st.ui.notes_page.ask, "Ask Oyen about this meeting", MAX_QUESTION, ACCENT, Some(Icon::Message));
+    if typed.submitted && !st.ui.notes_page.ask.trim().is_empty() {
+        ui.blur();
+        st.cmd(Command::Notes(NotesCmd::Ask));
+    }
+    if ui.pill(wid("notes.catch-up"), Rect::new(r.right() - catch_w, r.y, catch_w, PILL_SMALL), "Catch me up", None, PillStyle::Primary(ACCENT)).clicked {
+        ui.blur();
+        st.cmd(Command::Notes(NotesCmd::CatchUp));
+    }
+}
+
+/// A question on its way, Oyen's answer, or why there is none. He keeps
+/// listening beside it; Back shows the live words again.
+fn draw_asked(ui: &mut Ui, st: &mut AppState, r: Rect) {
+    let ask = st.notes.ask.clone();
+    let question = ask.question().to_string();
+    let buttons_y = r.y - 4.0 + HEIGHT - 6.0 - PILL_SMALL;
+    let quoted = format!("\u{201c}{question}\u{201d}");
+    let mut list: Vec<(&str, &str, Option<Icon>, PillStyle)> = Vec::new();
+    let mut cmds = Vec::new();
+    match &ask {
+        Ask::None => return,
+        Ask::Waiting { .. } => {
+            let y = headline(ui, r, if question.is_empty() { "Oyen is catching you up\u{2026}" } else { "Oyen is looking it up\u{2026}" });
+            let y = if question.is_empty() { y } else { para(ui, Rect::new(r.x, y + 4.0, r.w, 34.0), &quoted, palette::TEXT_DIM) };
+            para(ui, Rect::new(r.x, y + 8.0, r.w, 40.0), "He reads back what was said so far, and keeps listening.", palette::TEXT_FAINT);
+            list.push(("notes.ask-back", "Back to the words", None, PillStyle::Utility));
+            cmds.push(NotesCmd::AskClose);
+        }
+        Ask::Answer { lines, at, .. } => {
+            let title = if question.is_empty() { "Here's what you missed".to_string() } else { quoted };
+            let upto = format!("up to {}", fmt_length(*at));
+            let upto_w = ui.c.measure(&upto, &TextStyle::caption().tabular(), 200.0).0 + 2.0;
+            let head = Rect::new(r.x, r.y, (r.w - upto_w - 10.0).max(0.0), 18.0);
+            ui.c.clip(head);
+            ui.c.text(&title, head, &TextStyle::footnote().weight(Weight::Semibold));
+            ui.c.unclip();
+            let copied = st.ui.notes_note.as_ref().filter(|(_, until)| ui.now < *until).map(|(t, _)| t.clone());
+            ui.c.text(copied.as_deref().unwrap_or(&upto), Rect::new(r.right() - upto_w - 20.0, r.y, upto_w + 20.0, 18.0), &TextStyle::caption().tabular().right().color(if copied.is_some() { ACCENT } else { palette::TEXT_FAINT }));
+            // His lines, with the wheel when they don't all fit.
+            let view = Rect::new(r.x, r.y + 24.0, r.w, (buttons_y - 8.0 - (r.y + 24.0)).max(0.0));
+            let body = TextStyle::footnote().wrap().top();
+            let texts: Vec<(String, f32)> = lines.iter().map(|l| (l.clone(), ui.c.measure(l, &body, view.w - 14.0).1)).collect();
+            let total: f32 = texts.iter().map(|(_, h)| h + 4.0).sum();
+            let max_scroll = (total - view.h).max(0.0);
+            let notches = ui.wheel_in(view);
+            let p = &mut st.ui.notes_page;
+            p.answer_scroll = (p.answer_scroll - notches * 30.0).clamp(0.0, max_scroll);
+            let mut y = view.y - p.answer_scroll;
+            ui.c.clip(view);
+            for (text, h) in &texts {
+                ui.c.fill_circle(Point::new(r.x + 4.0, y + 8.0), 2.0, ACCENT);
+                ui.c.text(text, Rect::new(r.x + 14.0, y, view.w - 14.0, h + 1.0), &body);
+                y += h + 4.0;
+            }
+            ui.c.unclip();
+            if max_scroll > 0.0 {
+                let h = (view.h * view.h / total).max(14.0);
+                ui.c.fill_rrect(Rect::new(view.right() - 3.0, view.y + (view.h - h) * p.answer_scroll / max_scroll, 3.0, h), 1.5, Color::white(0.16));
+            }
+            list.push(("notes.ask-back", "Back to the words", None, PillStyle::Primary(ACCENT)));
+            list.push(("notes.ask-copy", "Copy", Some(Icon::Copy), PillStyle::Neutral));
+            cmds.extend([NotesCmd::AskClose, NotesCmd::AskCopy]);
+        }
+        Ask::Failed { why, .. } => {
+            let y = headline(ui, r, "No answer this time");
+            para(ui, Rect::new(r.x, y + 4.0, r.w, 60.0), why.line(), palette::TEXT_DIM);
+            if *why != poni_core::notes_ask::Problem::NotOffered {
+                list.push(("notes.ask-again", "Ask again", None, PillStyle::Primary(ACCENT)));
+                cmds.push(if question.is_empty() { NotesCmd::CatchUp } else { NotesCmd::Ask });
+            }
+            list.push(("notes.ask-back", "Back to the words", None, PillStyle::Utility));
+            cmds.push(NotesCmd::AskClose);
+        }
+    }
+    for (clicked, cmd) in buttons(ui, r.x, buttons_y, &list).into_iter().zip(cmds) {
+        if clicked {
+            // Ask again sends the same words.
+            if cmd == NotesCmd::Ask {
+                st.ui.notes_page.ask = question.clone();
+            }
+            if cmd == NotesCmd::AskClose {
+                st.ui.notes_page.answer_scroll = 0.0;
+            }
+            st.cmd(Command::Notes(cmd));
+        }
+    }
 }
 
 /// The live words in `r`: the last turns, the newest line at the bottom
@@ -335,11 +785,11 @@ fn draw_words(ui: &mut Ui, st: &AppState, r: Rect, state: LiveState) {
     ui.c.unclip();
 }
 
-fn draw_sending(ui: &mut Ui, r: Rect, sent: u32, parts: u32) {
+fn draw_sending(ui: &mut Ui, r: Rect, sent: u32, parts: u32, all: f32) {
     let r = Rect::new(r.x, r.y + 4.0, r.w.min(420.0), r.h);
-    let y = headline(ui, r, "Sending the meeting to Oyen");
+    let y = headline(ui, Rect::new(r.x, r.y, r.w - all, r.h), "Sending the meeting to Oyen");
     let line = if parts > 1 { format!("Part {} of {parts}", (sent + 1).min(parts)) } else { "One part".to_string() };
-    let y = para(ui, Rect::new(r.x, y + 4.0, r.w, 20.0), &line, palette::TEXT_DIM) + 12.0;
+    let y = para(ui, Rect::new(r.x, y + 4.0, r.w - all, 20.0), &line, palette::TEXT_DIM) + 12.0;
     let bar = Rect::new(r.x, y, r.w, BAR_H);
     ui.c.fill_rrect(bar, BAR_H / 2.0, palette::SURFACE);
     let done = if parts == 0 { 0.0 } else { sent as f32 / parts as f32 };
@@ -347,26 +797,28 @@ fn draw_sending(ui: &mut Ui, r: Rect, sent: u32, parts: u32) {
     para(ui, Rect::new(r.x, y + 20.0, r.w, 40.0), "You can close the island: the notes come by themselves.", palette::TEXT_FAINT);
 }
 
-fn draw_writing(ui: &mut Ui, st: &AppState, r: Rect, since: f64) {
+fn draw_writing(ui: &mut Ui, st: &AppState, r: Rect, since: f64, all: f32) {
     let r = Rect::new(r.x, r.y + 4.0, r.w.min(420.0), r.h);
-    let y = headline(ui, r, "Oyen is writing your notes\u{2026}");
+    let y = headline(ui, Rect::new(r.x, r.y, r.w - all, r.h), "Oyen is writing your notes\u{2026}");
     // About a minute for each 20 minutes of meeting, as the server takes it.
     let mins = (st.notes.secs / 1200.0).ceil().max(1.0) as u32;
     let line = format!("{} so far \u{b7} usually about {mins} min for a meeting this long", fmt_length(st.now - since));
-    let y = para(ui, Rect::new(r.x, y + 4.0, r.w, 36.0), &line, palette::TEXT_DIM);
+    let y = para(ui, Rect::new(r.x, y + 4.0, r.w - all, 36.0), &line, palette::TEXT_DIM);
     para(ui, Rect::new(r.x, y + 12.0, r.w, 40.0), "You can close the island: the notes come by themselves.", palette::TEXT_FAINT);
 }
 
-fn draw_ready(ui: &mut Ui, st: &mut AppState, r: Rect) {
+fn draw_ready(ui: &mut Ui, st: &mut AppState, r: Rect, all: f32) {
     // Only what the page shows: a meeting's transcript can run to thousands of lines.
     let Some((title, secs, s, actions, summary)) = st.notes.last.as_ref().map(|l| (l.notes.title.clone(), l.notes.secs, l.started, l.notes.actions.len(), l.notes.summary.iter().take(6).cloned().collect::<Vec<_>>())) else {
         return;
     };
     let r = Rect::new(r.x, r.y + 2.0, r.w.min(440.0), r.h);
+    // The title and the line under it stop short of All notes (the column's corner, 420 wide at most).
+    let short = (r.w.min(420.0) - all).max(0.0);
     let title_st = TextStyle::headline();
-    ui.c.text(&title, Rect::new(r.x, r.y, r.w, 20.0), &title_st);
+    ui.c.text(&title, Rect::new(r.x, r.y, short, 20.0), &title_st);
     let when = format!("{:02}:{:02} \u{b7} {} min \u{b7} {actions} action item{}", s.hour, s.minute, (secs as f32 / 60.0).round().max(1.0), if actions == 1 { "" } else { "s" });
-    ui.c.text(&when, Rect::new(r.x, r.y + 22.0, r.w, 15.0), &TextStyle::caption().color(palette::TEXT_DIM));
+    ui.c.text(&when, Rect::new(r.x, r.y + 22.0, short, 15.0), &TextStyle::caption().color(palette::TEXT_DIM));
     // The summary's first lines, as many as fit above the buttons.
     let buttons_y = r.bottom() - PILL_SMALL - 6.0;
     let mut y = r.y + 44.0;
@@ -382,33 +834,50 @@ fn draw_ready(ui: &mut Ui, st: &mut AppState, r: Rect) {
         y += h + 3.0;
     }
     ui.c.unclip();
-    let clicks = buttons(
-        ui,
-        r.x,
-        buttons_y,
-        &[
-            ("notes.open", "Open notes", Some(Icon::Open), PillStyle::Primary(ACCENT)),
-            ("notes.copy", "Copy", Some(Icon::Copy), PillStyle::Neutral),
-            ("notes.folder", "", Some(Icon::Folder), PillStyle::Utility),
-            ("notes.done", "Done", None, PillStyle::Utility),
-        ],
-    );
-    for (clicked, cmd) in clicks.into_iter().zip([NotesCmd::Open, NotesCmd::Copy, NotesCmd::Folder, NotesCmd::Done]) {
-        if clicked {
-            st.cmd(Command::Notes(cmd));
+    if st.ui.notes_page.binning {
+        // The bin asks once, where the buttons were: the file can be put back from there.
+        let ask = format!("Move these notes to the {BIN}?");
+        let ask_w = ui.c.measure(&ask, &TextStyle::footnote(), 300.0).0 + 2.0;
+        ui.c.text(&ask, Rect::new(r.x, buttons_y, ask_w, PILL_SMALL), &TextStyle::footnote().color(palette::TEXT_DIM));
+        let clicks = buttons(ui, r.x + ask_w + 10.0, buttons_y, &[("notes.bin-move", "Move", Some(Icon::Trash), PillStyle::Primary(REC)), ("notes.bin-keep", "Keep", None, PillStyle::Utility)]);
+        if clicks[0] {
+            st.cmd(Command::Notes(NotesCmd::DeleteLast));
+        } else if clicks[1] {
+            st.ui.notes_page.binning = false;
+        }
+    } else {
+        let clicks = buttons(
+            ui,
+            r.x,
+            buttons_y,
+            &[
+                ("notes.open", "Open notes", Some(Icon::Open), PillStyle::Primary(ACCENT)),
+                ("notes.copy", "Copy", Some(Icon::Copy), PillStyle::Neutral),
+                ("notes.folder", "", Some(Icon::Folder), PillStyle::Utility),
+                ("notes.bin", "", Some(Icon::Trash), PillStyle::Utility),
+                ("notes.done", "Done", None, PillStyle::Utility),
+            ],
+        );
+        for (clicked, cmd) in clicks.into_iter().zip([Some(NotesCmd::Open), Some(NotesCmd::Copy), Some(NotesCmd::Folder), None, Some(NotesCmd::Done)]) {
+            match cmd {
+                Some(cmd) if clicked => st.cmd(Command::Notes(cmd)),
+                None if clicked => st.ui.notes_page.binning = true,
+                _ => {}
+            }
         }
     }
+    // "Copied", or that the bin didn't take the file: beside the line under the title.
     if let Some((text, until)) = st.ui.notes_note.clone() {
         if ui.now < until {
             let w = ui.c.measure(&text, &TextStyle::caption(), 200.0).0 + 2.0;
-            ui.c.text(&text, Rect::new(r.right() - w, r.y + 22.0, w, 15.0), &TextStyle::caption().color(ACCENT));
+            ui.c.text(&text, Rect::new(r.x + short - w, r.y + 22.0, w, 15.0), &TextStyle::caption().color(ACCENT));
         }
     }
 }
 
-fn draw_failed(ui: &mut Ui, st: &mut AppState, r: Rect, p: Problem) {
+fn draw_failed(ui: &mut Ui, st: &mut AppState, r: Rect, p: Problem, all: f32) {
     let r = Rect::new(r.x, r.y + 18.0, r.w.min(420.0), r.h);
-    let y = headline(ui, r, p.title());
+    let y = headline(ui, Rect::new(r.x, r.y, r.w - all, r.h), p.title());
     let y = para(ui, Rect::new(r.x, y + 4.0, r.w, 60.0), &p.line(), palette::TEXT_DIM) + 14.0;
     let mut list: Vec<(&str, &str, Option<Icon>, PillStyle)> = Vec::new();
     let mut cmds = Vec::new();
@@ -438,5 +907,44 @@ fn draw_failed(ui: &mut Ui, st: &mut AppState, r: Rect, p: Problem) {
         if clicked {
             st.cmd(cmd);
         }
+    }
+}
+
+// ---------------------------------------------------------------- the pictures
+
+/// A made-up list of saved notes for the self-test's and the Mac's
+/// pictures: eight meetings up to `today`, no real names, nothing on disk.
+pub fn picture_library(today: &LocalDateTime) -> Vec<Entry> {
+    let rows: [(i64, u8, u8, &str, u32); 8] = [
+        (0, 14, 5, "Studio launch plan", 31),
+        (0, 10, 30, "Weekly sync: pricing page", 24),
+        (1, 16, 0, "Design review, onboarding", 47),
+        (2, 9, 15, "Rapat anggaran kuartal satu", 58),
+        (5, 13, 0, "Vendor call: render machines", 19),
+        (8, 11, 45, "Roadmap planning", 72),
+        (12, 15, 20, "Wawancara kandidat desainer", 36),
+        (19, 10, 0, "Kickoff: meeting notes", 42),
+    ];
+    rows.iter()
+        .map(|&(ago, hour, minute, title, mins)| {
+            let d = today.add_days(-ago);
+            let started = LocalDateTime { hour, minute, second: 0, ..d };
+            let name = poni_core::notes::file_name(&started, title);
+            Entry { file: name.clone(), name, started, title: title.to_string(), mins: Some(mins) }
+        })
+        .collect()
+}
+
+/// A made-up catch-up, for the same pictures: what Oyen answers three
+/// minutes into the launch meeting of the live words' picture.
+pub fn picture_answer() -> Ask {
+    Ask::Answer {
+        question: String::new(),
+        lines: vec![
+            "Now: the pricing page, and what still needs checking before it goes up.".into(),
+            "Rilisnya hari Jumat; undangannya sudah dikirim [0:48].".into(),
+            "The deck goes to the team by Thursday [1:32].".into(),
+        ],
+        at: 187.0,
     }
 }

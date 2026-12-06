@@ -903,12 +903,13 @@ fn seed_notes(st: &mut AppState, scene: Scene, now: f64) {
     st.notes = Taker::default();
     st.ui.notes_kept = false;
     st.ui.notes_note = None;
+    st.ui.notes_page = Default::default();
     // Studio Pro, as the server would say: on for the notes' and IELTS' own scenes.
     if st.oyenza.link != crate::state::OyenzaLink::Off {
         st.oyenza.pro = Some(matches!(scene.page(), Some(PageKind::Notes | PageKind::Ielts)) && scene != Scene::NotesPro);
     }
     // Live words: the person's switch, on in its own scenes only.
-    st.settings.notes_live = matches!(scene, Scene::NotesLive | Scene::NotesLiveAgain | Scene::NotesLiveSwitch);
+    st.settings.notes_live = matches!(scene, Scene::NotesLive | Scene::NotesLiveAgain | Scene::NotesLiveSwitch | Scene::NotesAnswer);
     match scene {
         Scene::Page(PageKind::Notes) | Scene::NotesLiveSwitch => st.notes.last = Some(sample_notes()),
         Scene::NotesListening | Scene::NotesActivity => {
@@ -916,14 +917,27 @@ fn seed_notes(st: &mut AppState, scene: Scene, now: f64) {
             st.notes.started(now - secs, true, true);
             (st.notes.mic, st.notes.pc) = (0.32, 0.55);
         }
-        Scene::NotesLive | Scene::NotesLiveAgain => {
+        Scene::NotesLibrary => {
+            // All notes, opened on a made-up folder: nothing is read from disk.
+            // A meeting is being written meanwhile: the row on top.
+            st.notes.last = Some(sample_notes());
+            st.notes.stopped(3, 1100.0);
+            st.notes.phase = Phase::Writing { since: now - 38.5 };
+            st.ui.notes_page.library = true;
+            st.ui.notes_page.list = crate::pages::notes::picture_library(&st.local);
+        }
+        Scene::NotesLive | Scene::NotesLiveAgain | Scene::NotesAnswer => {
             use poni_core::notes_live::State as LiveState;
             st.notes.started(now - 187.5, true, true);
             (st.notes.mic, st.notes.pc) = (0.32, 0.55);
             // After `started`, which clears them: the words on, or their
             // line down with the words kept. No line is opened.
-            st.notes.live = Some(if scene == Scene::NotesLive { LiveState::On } else { LiveState::Again });
+            st.notes.live = Some(if scene == Scene::NotesLiveAgain { LiveState::Again } else { LiveState::On });
             st.notes.words = live_words();
+            // Catch me up, answered: his lines where the words were.
+            if scene == Scene::NotesAnswer {
+                st.notes.ask = crate::pages::notes::picture_answer();
+            }
         }
         Scene::NotesWriting => {
             st.notes.stopped(4, 1834.0);
@@ -935,10 +949,12 @@ fn seed_notes(st: &mut AppState, scene: Scene, now: f64) {
             st.notes.failed(poni_core::notes::Problem::ProRequired);
             st.ui.notes_kept = true;
         }
-        Scene::NotesReady => {
+        Scene::NotesReady | Scene::NotesReadyBin => {
             st.notes.reply(Reply::Saved(Box::new(sample_notes())), now);
             // Oyen's tick long since drawn: at rest in the picture.
             st.ui.notes_saved_at = f64::NEG_INFINITY;
+            // The bin pressed: the page asks before the notes go.
+            st.ui.notes_page.binning = scene == Scene::NotesReadyBin;
         }
         _ => {}
     }
@@ -1294,7 +1310,7 @@ enum Scene {
     NotesListening,
     /// Meeting notes: the meeting handed over, Oyen writing.
     NotesWriting,
-    /// Meeting notes: the notes saved, with Open, Copy, the folder and Done.
+    /// Meeting notes: the notes saved, with Open, Copy, the folder, the bin and Done.
     NotesReady,
     /// Meeting notes on the closed island: Oyen listening, 12:34 in.
     NotesActivity,
@@ -1310,6 +1326,15 @@ enum Scene {
     NotesLiveAgain,
     /// Meeting notes before a meeting, the person's Live words switch on.
     NotesLiveSwitch,
+    /// Meeting notes' All notes: a meeting being written on top, then
+    /// eight made-up meetings, newest first.
+    NotesLibrary,
+    /// Meeting notes with Live words, Catch me up answered: Oyen's lines
+    /// where the words were, 3:07 in.
+    NotesAnswer,
+    /// Meeting notes: the notes saved and the bin pressed. The page asks
+    /// once before they go.
+    NotesReadyBin,
     /// The Add-ons page signed out where the Downloader is offered, its
     /// tools in place from before: the Downloader and Notifications stay
     /// off, each saying "Sign in with your Oyenza account".
@@ -1440,7 +1465,7 @@ const SAMPLE_SCRIPT: &str = "Hi everyone, this one takes two minutes. Today I'll
 Drop any file on the island and it waits on the Shelf. Press the phone button, scan the code, and the file is on your phone. \
 No cable, no account, nothing to install on the phone.\n\nThat's it. Thanks for watching.";
 
-const SCENES: [Scene; 151] = [
+const SCENES: [Scene; 154] = [
     Scene::IdleClock,
     Scene::IdleEyes,
     Scene::Media,
@@ -1645,6 +1670,13 @@ const SCENES: [Scene; 151] = [
     Scene::NotesLive,
     Scene::NotesLiveAgain,
     Scene::NotesLiveSwitch,
+    // Meeting notes' list of saved notes and a catch-up's answer, both made
+    // up (`pages::notes::picture_library`, `picture_answer`): nothing is read
+    // from disk and nothing is asked.
+    Scene::NotesLibrary,
+    Scene::NotesAnswer,
+    // The notes saved, asked about before they go to the bin.
+    Scene::NotesReadyBin,
 ];
 
 impl Scene {
@@ -1766,6 +1798,9 @@ impl Scene {
             Scene::NotesLive => "page-notes-live".into(),
             Scene::NotesLiveAgain => "page-notes-live-again".into(),
             Scene::NotesLiveSwitch => "page-notes-live-switch".into(),
+            Scene::NotesLibrary => "page-notes-library".into(),
+            Scene::NotesAnswer => "page-notes-answer".into(),
+            Scene::NotesReadyBin => "page-notes-ready-bin".into(),
             Scene::AddonsPro => "page-addons-pro".into(),
             Scene::AddonsAbout => "page-addons-about".into(),
             Scene::AddonsAboutSignedIn => "page-addons-about-signed-in".into(),
@@ -1825,7 +1860,7 @@ impl Scene {
             Scene::IeltsSignedOut | Scene::IeltsTalking | Scene::IeltsRecording | Scene::IeltsCueCard | Scene::IeltsResult | Scene::IeltsMicDenied | Scene::IeltsProRequired => {
                 Some(PageKind::Ielts)
             }
-            Scene::NotesListening | Scene::NotesWriting | Scene::NotesReady | Scene::NotesPro | Scene::NotesProRequired | Scene::NotesLive | Scene::NotesLiveAgain | Scene::NotesLiveSwitch => {
+            Scene::NotesListening | Scene::NotesWriting | Scene::NotesReady | Scene::NotesPro | Scene::NotesProRequired | Scene::NotesLive | Scene::NotesLiveAgain | Scene::NotesLiveSwitch | Scene::NotesLibrary | Scene::NotesAnswer | Scene::NotesReadyBin => {
                 Some(PageKind::Notes)
             }
             Scene::IslandOpenAtEdge => Some(PageKind::Media),
@@ -1929,6 +1964,9 @@ impl Scene {
                 | Scene::NotesLive
                 | Scene::NotesLiveAgain
                 | Scene::NotesLiveSwitch
+                | Scene::NotesLibrary
+                | Scene::NotesAnswer
+                | Scene::NotesReadyBin
         )
     }
 

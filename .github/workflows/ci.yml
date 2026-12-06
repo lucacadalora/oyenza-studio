@@ -39,6 +39,10 @@ jobs:
       # (oyen-studio-cap) generates its theme from a pinned copy of it.
       - name: Design tokens up to date
         run: python3 tools/tokens.py --check
+      # Speech-to-text is Jatevo AI's audio API here, under no other name
+      # (AGENTS.md): the check reads every tracked text file.
+      - name: Wording
+        run: python3 tools/check_wording.py
 
   # poni.exe is built once, here. The unit tests, the self-tests and the
   # installer each run on their own machine, side by side.

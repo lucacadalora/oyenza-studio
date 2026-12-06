@@ -70,7 +70,7 @@ jobs:
 
       # Meeting notes' live words (services/notes_live.rs) over URLSession's
       # WebSocket, against a stand-in on 127.0.0.1 that plays the Oyenza
-      # server and Soniox: a clean line, one that dies, one that goes quiet,
+      # server and the speech service: a clean line, one that dies, one that goes quiet,
       # refusals, and the hand-over with words or with the audio. No key and
       # no real service here.
       - name: Live words against the stand-in
