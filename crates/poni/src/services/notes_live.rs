@@ -55,8 +55,9 @@ enum In {
     Abandon,
     /// A question about the meeting so far (empty: catch me up).
     Ask(String),
-    /// From line `n`: the meeting's id on the Oyenza server (the first line).
-    Meeting(u32, String),
+    /// From line `n`: the meeting's id on the Oyenza server (the first
+    /// line), and whether it is translated (asked for, and the server takes it).
+    Meeting(u32, String, bool),
     Opened(u32, Socket, u32, String),
     Message(u32, String),
     /// Line `n` is gone, or never opened: why, and whether to stop for this meeting.
@@ -69,12 +70,15 @@ enum In {
 pub struct Setup {
     pub api: Option<(String, String)>,
     pub lang: Lang,
+    /// Live translation: asked of the server with the meeting, and of the
+    /// speech service on every line once the server says it takes it.
+    pub translate: Option<notes::Translate>,
     pub quiet: Duration,
 }
 
 impl Setup {
-    pub fn new(api: Option<(String, String)>, lang: Lang) -> Setup {
-        Setup { api, lang, quiet: Duration::from_secs_f64(live::QUIET_S) }
+    pub fn new(api: Option<(String, String)>, lang: Lang, translate: Option<notes::Translate>) -> Setup {
+        Setup { api, lang, translate, quiet: Duration::from_secs_f64(live::QUIET_S) }
     }
 }
 
@@ -218,6 +222,8 @@ impl Worker {
         let mut b = self.board.lock().unwrap_or_else(|p| p.into_inner());
         b.state = state;
         b.shown = self.live.shown();
+        // Asked for, and the server said no: plain words, and the page says so.
+        b.shown.untranslated = self.setup.translate.is_some() && self.id.is_some() && !self.live.translating;
         b.changes += 1;
     }
 
@@ -270,11 +276,15 @@ impl Worker {
                 Ok(In::Abandon) => break None,
                 Ok(In::Ask(q)) => self.ask(q),
                 // The same meeting whichever line started it.
-                Ok(In::Meeting(_, id)) => self.id = Some(id),
+                Ok(In::Meeting(_, id, translating)) => {
+                    self.id = Some(id);
+                    self.live.translating = translating;
+                }
                 Ok(In::Opened(n, sock, max_secs, model)) if n == self.line => {
                     crate::pinfo!("notes: live line {n} open ({} min at most)", max_secs / 60);
                     let again = self.live.again();
-                    let sent = sock.text(&live::start_message(&model, self.setup.lang)).and_then(|()| again.chunks(AGAIN_PIECE).try_for_each(|c| sock.binary(&bytes(c))));
+                    let translate = self.setup.translate.filter(|_| self.live.translating);
+                    let sent = sock.text(&live::start_message(&model, self.setup.lang, translate)).and_then(|()| again.chunks(AGAIN_PIECE).try_for_each(|c| sock.binary(&bytes(c))));
                     heard_from = Instant::now();
                     asked_end = false;
                     match sent {
@@ -384,10 +394,11 @@ impl Worker {
             let base = setup.api.as_ref().map_or(notes::BASE.to_string(), |a| a.0.clone());
             let id = match id {
                 Some(id) => id,
-                None => match client.send(Method::Post, &notes::start_url(&base), &headers, Some(&notes::start_body(setup.lang)), CALL_TIMEOUT) {
+                None => match client.send(Method::Post, &notes::start_url(&base), &headers, Some(&notes::start_body(setup.lang, setup.translate)), CALL_TIMEOUT) {
                     Ok(r) if (200..300).contains(&r.status) => {
                         let (Some(id), offer) = (notes::parse_started(&r.body), live::parse_offer(&r.body)) else { return dead("unreadable start".into(), None) };
-                        if tx.send(In::Meeting(n, id.clone())).is_err() {
+                        let translating = setup.translate.is_some() && offer.is_some_and(|o| o.translate);
+                        if tx.send(In::Meeting(n, id.clone(), translating)).is_err() {
                             return;
                         }
                         match offer {

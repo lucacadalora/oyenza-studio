@@ -908,10 +908,14 @@ fn seed_notes(st: &mut AppState, scene: Scene, now: f64) {
     if st.oyenza.link != crate::state::OyenzaLink::Off {
         st.oyenza.pro = Some(matches!(scene.page(), Some(PageKind::Notes | PageKind::Ielts)) && scene != Scene::NotesPro);
     }
-    // Live words: the person's switch, on in its own scenes only.
-    st.settings.notes_live = matches!(scene, Scene::NotesLive | Scene::NotesLiveAgain | Scene::NotesLiveSwitch | Scene::NotesAnswer);
+    // How a meeting is heard: the person's choice, Notes only but in the other two's own scenes.
+    st.settings.set_notes_mode(match scene {
+        Scene::NotesTranslate | Scene::NotesTranslateSwitch => poni_core::settings::NotesMode::Translation,
+        Scene::NotesLive | Scene::NotesLiveAgain | Scene::NotesLiveSwitch | Scene::NotesAnswer => poni_core::settings::NotesMode::Words,
+        _ => poni_core::settings::NotesMode::AfterStop,
+    });
     match scene {
-        Scene::Page(PageKind::Notes) | Scene::NotesLiveSwitch => st.notes.last = Some(sample_notes()),
+        Scene::Page(PageKind::Notes) | Scene::NotesLiveSwitch | Scene::NotesTranslateSwitch => st.notes.last = Some(sample_notes()),
         Scene::NotesListening | Scene::NotesActivity => {
             let secs = if scene == Scene::NotesListening { 42.5 } else { 754.5 };
             st.notes.started(now - secs, true, true);
@@ -926,14 +930,14 @@ fn seed_notes(st: &mut AppState, scene: Scene, now: f64) {
             st.ui.notes_page.library = true;
             st.ui.notes_page.list = crate::pages::notes::picture_library(&st.local);
         }
-        Scene::NotesLive | Scene::NotesLiveAgain | Scene::NotesAnswer => {
+        Scene::NotesLive | Scene::NotesLiveAgain | Scene::NotesAnswer | Scene::NotesTranslate => {
             use poni_core::notes_live::State as LiveState;
             st.notes.started(now - 187.5, true, true);
             (st.notes.mic, st.notes.pc) = (0.32, 0.55);
             // After `started`, which clears them: the words on, or their
             // line down with the words kept. No line is opened.
             st.notes.live = Some(if scene == Scene::NotesLiveAgain { LiveState::Again } else { LiveState::On });
-            st.notes.words = live_words();
+            st.notes.words = if scene == Scene::NotesTranslate { crate::pages::notes::picture_translated() } else { live_words() };
             // Catch me up, answered: his lines where the words were.
             if scene == Scene::NotesAnswer {
                 st.notes.ask = crate::pages::notes::picture_answer();
@@ -971,6 +975,7 @@ fn live_words() -> poni_core::notes_live::Shown {
             "Speaker 1: Satu lagi, soal halaman harga,".into(),
         ],
         grey: "kita perlu cek".into(),
+        ..Default::default()
     }
 }
 
@@ -993,7 +998,7 @@ fn sample_notes() -> poni_core::notes::Saved {
             Action { who: "".into(), what: "Ask two campuses about the student price".into(), when: "".into() },
         ],
         topics: vec![Topic { title: "Timing".into(), points: s(&["Signing takes a week", "14 Nov is a Friday"]) }],
-        transcript: vec![Line { t: 3.0, who: "Rina".into(), text: "Okay, let's start with the date.".into() }],
+        transcript: vec![Line { t: 3.0, who: "Rina".into(), text: "Okay, let's start with the date.".into(), ..Default::default() }],
         secs: 1834,
     };
     let started = poni_core::datetime::LocalDateTime { year: 2026, month: 10, day: 29, hour: 14, minute: 5, second: 0 };
@@ -1324,8 +1329,13 @@ enum Scene {
     NotesLive,
     /// ...with the line down: reconnecting, the words kept.
     NotesLiveAgain,
-    /// Meeting notes before a meeting, the person's Live words switch on.
+    /// Meeting notes before a meeting, Live words chosen.
     NotesLiveSwitch,
+    /// Meeting notes with Live translation: Oyen listening to a talk in
+    /// Chinese, each sentence over its English; and the page before a
+    /// meeting with Live translation chosen.
+    NotesTranslate,
+    NotesTranslateSwitch,
     /// Meeting notes' All notes: a meeting being written on top, then
     /// eight made-up meetings, newest first.
     NotesLibrary,
@@ -1465,7 +1475,7 @@ const SAMPLE_SCRIPT: &str = "Hi everyone, this one takes two minutes. Today I'll
 Drop any file on the island and it waits on the Shelf. Press the phone button, scan the code, and the file is on your phone. \
 No cable, no account, nothing to install on the phone.\n\nThat's it. Thanks for watching.";
 
-const SCENES: [Scene; 154] = [
+const SCENES: [Scene; 156] = [
     Scene::IdleClock,
     Scene::IdleEyes,
     Scene::Media,
@@ -1677,6 +1687,12 @@ const SCENES: [Scene; 154] = [
     Scene::NotesAnswer,
     // The notes saved, asked about before they go to the bin.
     Scene::NotesReadyBin,
+    // Meeting notes' Live translation, made up (`pages::notes::picture_translated`;
+    // nothing records and no line is opened): a talk in Chinese with its English
+    // while Oyen listens, and the page before a meeting with it chosen. Last, so
+    // every other picture keeps its number.
+    Scene::NotesTranslate,
+    Scene::NotesTranslateSwitch,
 ];
 
 impl Scene {
@@ -1798,6 +1814,8 @@ impl Scene {
             Scene::NotesLive => "page-notes-live".into(),
             Scene::NotesLiveAgain => "page-notes-live-again".into(),
             Scene::NotesLiveSwitch => "page-notes-live-switch".into(),
+            Scene::NotesTranslate => "page-notes-translate".into(),
+            Scene::NotesTranslateSwitch => "page-notes-translate-switch".into(),
             Scene::NotesLibrary => "page-notes-library".into(),
             Scene::NotesAnswer => "page-notes-answer".into(),
             Scene::NotesReadyBin => "page-notes-ready-bin".into(),
@@ -1860,7 +1878,7 @@ impl Scene {
             Scene::IeltsSignedOut | Scene::IeltsTalking | Scene::IeltsRecording | Scene::IeltsCueCard | Scene::IeltsResult | Scene::IeltsMicDenied | Scene::IeltsProRequired => {
                 Some(PageKind::Ielts)
             }
-            Scene::NotesListening | Scene::NotesWriting | Scene::NotesReady | Scene::NotesPro | Scene::NotesProRequired | Scene::NotesLive | Scene::NotesLiveAgain | Scene::NotesLiveSwitch | Scene::NotesLibrary | Scene::NotesAnswer | Scene::NotesReadyBin => {
+            Scene::NotesListening | Scene::NotesWriting | Scene::NotesReady | Scene::NotesPro | Scene::NotesProRequired | Scene::NotesLive | Scene::NotesLiveAgain | Scene::NotesLiveSwitch | Scene::NotesLibrary | Scene::NotesAnswer | Scene::NotesReadyBin | Scene::NotesTranslate | Scene::NotesTranslateSwitch => {
                 Some(PageKind::Notes)
             }
             Scene::IslandOpenAtEdge => Some(PageKind::Media),
@@ -1967,6 +1985,8 @@ impl Scene {
                 | Scene::NotesLibrary
                 | Scene::NotesAnswer
                 | Scene::NotesReadyBin
+                | Scene::NotesTranslate
+                | Scene::NotesTranslateSwitch
         )
     }
 
@@ -2650,7 +2670,7 @@ impl NotesRun {
         }
         crate::pinfo!("selftest: notes turn against 127.0.0.1:{port}");
         // The recording alone is handed over: no live words, whatever the last scene showed.
-        app.st.settings.notes_live = false;
+        app.st.settings.set_notes_mode(poni_core::settings::NotesMode::AfterStop);
         app.selftest_notes_begin(format!("http://127.0.0.1:{port}"), NOTES_KEY.into(), crate::services::notes::Take { dir, parts, secs: 3.0 });
         run
     }

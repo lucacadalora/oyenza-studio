@@ -147,6 +147,20 @@ pub struct Settings {
     /// to Jatevo AI's audio API while it is recorded, and the words show as people talk.
     /// Off until the person turns it on (`poni_core::notes_live`).
     pub notes_live: bool,
+    /// With live words on: every Chinese sentence also shows, and is kept,
+    /// in English (Live translation). Off until the person picks it.
+    pub notes_translate: bool,
+}
+
+/// How Meeting notes hears a meeting: the three choices on its page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NotesMode {
+    /// The notes come after Stop: nothing is heard anywhere until then.
+    AfterStop,
+    /// Live words: the words show as people talk.
+    Words,
+    /// Live translation: the words, and each Chinese sentence in English.
+    Translation,
 }
 
 /// What the AI tab shows and whether it gives heads-up notices.
@@ -300,11 +314,34 @@ impl Default for Settings {
             notifications: crate::notifications::NotificationSettings::default(),
             ielts_spice: Spice::default(),
             notes_live: false,
+            notes_translate: false,
         }
     }
 }
 
 impl Settings {
+    /// The Notes page's choice. Translation is live words with more asked
+    /// of them, so a file that says translate without live words is Notes
+    /// after Stop.
+    pub fn notes_mode(&self) -> NotesMode {
+        match (self.notes_live, self.notes_translate) {
+            (false, _) => NotesMode::AfterStop,
+            (true, false) => NotesMode::Words,
+            (true, true) => NotesMode::Translation,
+        }
+    }
+
+    pub fn set_notes_mode(&mut self, mode: NotesMode) {
+        self.notes_live = mode != NotesMode::AfterStop;
+        self.notes_translate = mode == NotesMode::Translation;
+    }
+
+    /// The pair a meeting is translated in, when the person picked Live
+    /// translation: Chinese to English, the one there is.
+    pub fn notes_translation(&self) -> Option<crate::notes::Translate> {
+        (self.notes_mode() == NotesMode::Translation).then_some(crate::notes::ZH_EN)
+    }
+
     /// Show over games needs the island on top of full-screen apps, so the
     /// two follow each other: turning the readout on picks Stay on top, and
     /// picking Hide afterwards turns the readout off. `before` is the state
@@ -416,6 +453,26 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn meeting_notes_are_heard_one_of_three_ways() {
+        // An older file knows the switch only: on is Live words, off is Notes only, and nothing is translated.
+        let s: Settings = serde_json::from_str(r#"{"notes_live":true}"#).unwrap();
+        assert_eq!((s.notes_mode(), s.notes_translation()), (NotesMode::Words, None));
+        assert_eq!(Settings::default().notes_mode(), NotesMode::AfterStop);
+        let mut s = Settings::default();
+        s.set_notes_mode(NotesMode::Translation);
+        assert_eq!((s.notes_live, s.notes_translation()), (true, Some(crate::notes::ZH_EN)));
+        // Back to Live words, or off: the translation goes with it.
+        s.set_notes_mode(NotesMode::Words);
+        assert_eq!((s.notes_live, s.notes_translate), (true, false));
+        s.set_notes_mode(NotesMode::Translation);
+        s.set_notes_mode(NotesMode::AfterStop);
+        assert_eq!((s.notes_live, s.notes_translate, s.notes_translation()), (false, false, None));
+        // Translate without live words (a file edited by hand) asks for nothing.
+        let s: Settings = serde_json::from_str(r#"{"notes_translate":true}"#).unwrap();
+        assert_eq!((s.notes_mode(), s.notes_translation()), (NotesMode::AfterStop, None));
+    }
 
     #[test]
     fn partial_json_fills_defaults() {

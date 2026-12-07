@@ -20,7 +20,7 @@ pub fn ask_url(base: &str, id: &str) -> String {
 /// The words so far, the recording's length now, and the question (none:
 /// catch me up).
 pub fn ask_body(question: &str, secs: f64, lines: &[Line]) -> String {
-    let t: Vec<Value> = lines.iter().map(|l| json!({ "t": (l.t * 10.0).round() / 10.0, "who": l.who, "text": l.text })).collect();
+    let t: Vec<Value> = lines.iter().map(Line::json).collect();
     let mut v = json!({ "secs": secs.max(0.0).round(), "transcript": t });
     let q = tidy(question);
     if !q.is_empty() {
@@ -117,7 +117,7 @@ mod tests {
     #[test]
     fn the_question_and_the_words_so_far() {
         assert_eq!(ask_url("https://api.oyenza.app/", "m1"), "https://api.oyenza.app/island/notes/m1/ask");
-        let lines = [Line { t: 12.34, who: "Speaker 1".into(), text: "Undangannya sudah dikirim.".into() }];
+        let lines = [Line { t: 12.34, who: "Speaker 1".into(), text: "Undangannya sudah dikirim.".into(), ..Default::default() }];
         let v: Value = serde_json::from_str(&ask_body("  siapa yang\nkirim?  ", 187.6, &lines)).unwrap();
         assert_eq!((v["question"].as_str(), v["secs"].as_f64(), v["transcript"][0]["t"].as_f64()), (Some("siapa yang kirim?"), Some(188.0), Some(12.3)));
         // Catch me up: no question at all.

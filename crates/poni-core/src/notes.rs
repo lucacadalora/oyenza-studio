@@ -122,8 +122,24 @@ impl Lang {
     }
 }
 
-pub fn start_body(lang: Lang) -> String {
-    serde_json::json!({ "lang": lang.code() }).to_string()
+/// A meeting translated as it is heard: the language spoken, and the one
+/// each sentence is also given in, which its notes are written in too.
+/// Chinese to English is the one pair so far, and the only one the server
+/// takes (the contract, "Live translation").
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Translate {
+    pub from: &'static str,
+    pub to: &'static str,
+}
+
+pub const ZH_EN: Translate = Translate { from: "zh", to: "en" };
+
+pub fn start_body(lang: Lang, translate: Option<Translate>) -> String {
+    let mut v = serde_json::json!({ "lang": lang.code() });
+    if let Some(t) = translate {
+        v["translate"] = serde_json::json!({ "from": t.from, "to": t.to });
+    }
+    v.to_string()
 }
 
 fn json(body: &str) -> Option<Value> {
@@ -162,12 +178,26 @@ pub struct Topic {
     pub points: Vec<String>,
 }
 
-/// One turn of the transcript: `t` seconds from the start.
+/// One turn of the transcript: `t` seconds from the start. `tr` is the
+/// turn in the language a translated meeting is read in: empty when the
+/// meeting isn't translated, or the turn was said in that language already.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Line {
     pub t: f64,
     pub who: String,
     pub text: String,
+    pub tr: String,
+}
+
+impl Line {
+    /// As the server takes it, at a finish and with a question.
+    pub fn json(&self) -> Value {
+        let mut v = serde_json::json!({ "t": (self.t * 10.0).round() / 10.0, "who": self.who, "text": self.text });
+        if !self.tr.is_empty() {
+            v["tr"] = serde_json::json!(self.tr);
+        }
+        v
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -218,7 +248,7 @@ pub fn parse_view(body: &str) -> Option<View> {
                     .as_array()
                     .map(|a| {
                         a.iter()
-                            .map(|l| Line { t: l["t"].as_f64().filter(|t| t.is_finite()).unwrap_or(0.0).max(0.0), who: text(&l["who"]), text: text(&l["text"]) })
+                            .map(|l| Line { t: l["t"].as_f64().filter(|t| t.is_finite()).unwrap_or(0.0).max(0.0), who: text(&l["who"]), text: text(&l["text"]), tr: text(&l["tr"]) })
                             .filter(|l| !l.text.is_empty())
                             .collect()
                     })
@@ -534,7 +564,12 @@ pub fn markdown(n: &Notes, started: &LocalDateTime, with_transcript: bool) -> St
     if with_transcript && !n.transcript.is_empty() {
         md += "\n## Transcript\n\n";
         for l in &n.transcript {
-            md += &format!("**[{}] {}:** {}\n\n", fmt_length(l.t), l.who, l.text);
+            // A translated turn: the line the notes are read in first, what was said under it.
+            if l.tr.is_empty() {
+                md += &format!("**[{}] {}:** {}\n\n", fmt_length(l.t), l.who, l.text);
+            } else {
+                md += &format!("**[{}] {}:** {}\n> {}\n\n", fmt_length(l.t), l.who, l.tr, l.text);
+            }
         }
     }
     md += "\n---\nNotes by Oyen, in Oyenza Studio\n";
@@ -600,7 +635,8 @@ mod tests {
         assert_eq!(part_url("http://127.0.0.1:9", "a b", 3), "http://127.0.0.1:9/island/notes/a%20b/part/3");
         assert_eq!(finish_url("x", "id1"), "x/island/notes/id1/finish");
         assert_eq!(view_url("x", "id1"), "x/island/notes/id1");
-        assert_eq!(start_body(Lang::Auto), r#"{"lang":"auto"}"#);
+        assert_eq!(start_body(Lang::Auto, None), r#"{"lang":"auto"}"#);
+        assert_eq!(start_body(Lang::Auto, Some(ZH_EN)), r#"{"lang":"auto","translate":{"from":"zh","to":"en"}}"#);
         assert_eq!(parse_started(r#"{"id":"dxY","part_max":12582912}"#).as_deref(), Some("dxY"));
         assert_eq!(parse_started(r#"{"error":"paused"}"#), None);
         assert_eq!(parse_part(r#"{"next":2,"secs":137}"#), Some(2));
@@ -620,7 +656,7 @@ mod tests {
         assert_eq!(n.summary, vec!["Rilis Jumat"]);
         assert_eq!(n.actions, vec![Action { who: "Budi".into(), what: "Kirim deck".into(), when: "Kamis".into() }]);
         assert_eq!(n.topics.len(), 1);
-        assert_eq!(n.transcript, vec![Line { t: 12.5, who: "Speaker 1".into(), text: "Halo semua".into() }, Line { t: 0.0, who: "Budi".into(), text: "oke".into() }]);
+        assert_eq!(n.transcript, vec![Line { t: 12.5, who: "Speaker 1".into(), text: "Halo semua".into(), ..Default::default() }, Line { t: 0.0, who: "Budi".into(), text: "oke".into(), ..Default::default() }]);
         assert_eq!(n.secs, 137);
     }
 
@@ -675,7 +711,7 @@ mod tests {
             summary: vec!["Rilis Jumat".into()],
             actions: vec![Action { who: "Budi".into(), what: "Kirim deck".into(), when: "Kamis".into() }, Action { what: "Cek harga".into(), ..Default::default() }],
             topics: vec![Topic { title: "Harga".into(), points: vec!["49rb".into()] }],
-            transcript: vec![Line { t: 65.0, who: "Budi".into(), text: "Oke.".into() }],
+            transcript: vec![Line { t: 65.0, who: "Budi".into(), text: "Oke.".into(), ..Default::default() }],
             secs: 1834,
             ..Default::default()
         };
@@ -687,5 +723,8 @@ mod tests {
         assert!(md.contains("### Harga\n\n- 49rb\n"));
         assert!(md.contains("**[1:05] Budi:** Oke.\n"));
         assert!(!markdown(&n, &at(14, 5), false).contains("Transcript"));
+        // A translated turn: the line the notes are read in, then what was said.
+        let n = Notes { transcript: vec![Line { t: 65.0, who: "Speaker 1".into(), text: "\u{597d}\u{3002}".into(), tr: "Okay.".into() }], ..n };
+        assert!(markdown(&n, &at(14, 5), true).contains("\n**[1:05] Speaker 1:** Okay.\n> \u{597d}\u{3002}\n\n"));
     }
 }

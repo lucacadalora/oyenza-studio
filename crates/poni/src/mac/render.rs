@@ -211,6 +211,11 @@ enum Scene {
     NotesLive,
     NotesLiveAgain,
     NotesLiveSwitch,
+    /// Meeting notes with Live translation: Oyen listening to a talk in
+    /// Chinese, each sentence over its English; and the page before a
+    /// meeting with Live translation chosen.
+    NotesTranslate,
+    NotesTranslateSwitch,
     /// Meeting notes' All notes (a meeting being written on top, then eight
     /// made-up meetings, newest first),
     /// and Catch me up answered while Oyen listens with live words: his
@@ -375,6 +380,8 @@ const CAFFEINE_SCENES: [Scene; 3] = [Scene::Caffeine, Scene::CaffeineEmpty, Scen
 const NOTES_LIVE_SCENES: [Scene; 3] = [Scene::NotesLive, Scene::NotesLiveAgain, Scene::NotesLiveSwitch];
 /// Meeting notes' list of saved notes and a catch-up's answer, after the live words (so every other scene keeps its number).
 const NOTES_MORE_SCENES: [Scene; 2] = [Scene::NotesLibrary, Scene::NotesAnswer];
+/// Meeting notes' Live translation, after those (so every other scene keeps its number).
+const NOTES_TRANSLATE_SCENES: [Scene; 2] = [Scene::NotesTranslate, Scene::NotesTranslateSwitch];
 /// The Diorama theme's resting pill, in that theme only, after the peek
 /// strip's number (which a run without a notch leaves free), so every other
 /// picture keeps its number.
@@ -396,7 +403,7 @@ const DIORAMA_SCENES: [Scene; 9] = [
 /// sheet, Record, the AI tab, IELTS, the Downloader, Meeting notes, Caffeine,
 /// Meeting notes' live words, and its list of saved notes and a catch-up.
 fn later_scenes() -> impl Iterator<Item = Scene> {
-    let later = SETTINGS_SCENES.into_iter().chain(HEADPHONE_SCENES).chain(OYENZA_SCENES).chain(POWER_SCENES).chain(TODAY_SCENES).chain(PRAYER_WORLD_SCENES).chain(STOCKS_SCENES).chain(UPDATE_SCENES).chain(RECORD_SCENES).chain(ai_scenes()).chain(IELTS_SCENES).chain(DOWNLOAD_SCENES).chain(NOTES_SCENES).chain(CAFFEINE_SCENES).chain(NOTES_LIVE_SCENES).chain(NOTES_MORE_SCENES);
+    let later = SETTINGS_SCENES.into_iter().chain(HEADPHONE_SCENES).chain(OYENZA_SCENES).chain(POWER_SCENES).chain(TODAY_SCENES).chain(PRAYER_WORLD_SCENES).chain(STOCKS_SCENES).chain(UPDATE_SCENES).chain(RECORD_SCENES).chain(ai_scenes()).chain(IELTS_SCENES).chain(DOWNLOAD_SCENES).chain(NOTES_SCENES).chain(CAFFEINE_SCENES).chain(NOTES_LIVE_SCENES).chain(NOTES_MORE_SCENES).chain(NOTES_TRANSLATE_SCENES);
     JA_SCENES.into_iter().chain(ADDON_SCENES).chain(PRAYER_SCENES).chain(later)
 }
 
@@ -469,6 +476,8 @@ impl Scene {
             Scene::NotesLibrary => "page-notes-library".into(),
             Scene::NotesAnswer => "page-notes-answer".into(),
             Scene::NotesLiveSwitch => "page-notes-live-switch".into(),
+            Scene::NotesTranslate => "page-notes-translate".into(),
+            Scene::NotesTranslateSwitch => "page-notes-translate-switch".into(),
             Scene::Diorama(r) => r.name().into(),
         }
     }
@@ -973,6 +982,7 @@ fn live_words() -> poni_core::notes_live::Shown {
             "Speaker 1: Satu lagi, soal halaman harga,".into(),
         ],
         grey: "kita perlu cek".into(),
+        ..Default::default()
     }
 }
 
@@ -1373,7 +1383,7 @@ fn render_scene(gfx: &mut Gfx, scene: Scene, theme: Theme, notch: Option<Notch>,
                 }
             }
         }
-        Scene::NotesListening | Scene::NotesActivity | Scene::AddonsPro | Scene::NotesLive | Scene::NotesLiveAgain | Scene::NotesLiveSwitch | Scene::NotesLibrary | Scene::NotesAnswer => {
+        Scene::NotesListening | Scene::NotesActivity | Scene::AddonsPro | Scene::NotesLive | Scene::NotesLiveAgain | Scene::NotesLiveSwitch | Scene::NotesLibrary | Scene::NotesAnswer | Scene::NotesTranslate | Scene::NotesTranslateSwitch => {
             // Signed in with Studio Pro, every Pro add-on switched on.
             st.oyenza = fake_oyenza(&st, false);
             st.oyenza.pro = Some(true);
@@ -1388,9 +1398,9 @@ fn render_scene(gfx: &mut Gfx, scene: Scene, theme: Theme, notch: Option<Notch>,
                     st.page = PageKind::Addons;
                     Mode::Expanded(PageKind::Addons)
                 }
-                Scene::NotesLiveSwitch => {
-                    // Before a meeting, the person's Live words switch on.
-                    st.settings.notes_live = true;
+                Scene::NotesLiveSwitch | Scene::NotesTranslateSwitch => {
+                    // Before a meeting, Live words or Live translation chosen.
+                    st.settings.set_notes_mode(if scene == Scene::NotesLiveSwitch { poni_core::settings::NotesMode::Words } else { poni_core::settings::NotesMode::Translation });
                     st.page = PageKind::Notes;
                     Mode::Expanded(PageKind::Notes)
                 }
@@ -1407,19 +1417,19 @@ fn render_scene(gfx: &mut Gfx, scene: Scene, theme: Theme, notch: Option<Notch>,
                 _ => {
                     let secs = match scene {
                         Scene::NotesListening => 42.5,
-                        Scene::NotesLive | Scene::NotesLiveAgain | Scene::NotesAnswer => 187.5,
+                        Scene::NotesLive | Scene::NotesLiveAgain | Scene::NotesAnswer | Scene::NotesTranslate => 187.5,
                         _ => 754.5,
                     };
                     st.notes.started(now - secs, true, true);
                     (st.notes.mic, st.notes.pc) = (0.32, 0.55);
-                    if matches!(scene, Scene::NotesLive | Scene::NotesLiveAgain | Scene::NotesAnswer) {
+                    if matches!(scene, Scene::NotesLive | Scene::NotesLiveAgain | Scene::NotesAnswer | Scene::NotesTranslate) {
                         // Live words on, or their line down with the words
                         // kept (after `started`, which clears them). No line
                         // is opened: only what the page shows.
                         use poni_core::notes_live::State as LiveState;
-                        st.settings.notes_live = true;
+                        st.settings.set_notes_mode(if scene == Scene::NotesTranslate { poni_core::settings::NotesMode::Translation } else { poni_core::settings::NotesMode::Words });
                         st.notes.live = Some(if scene == Scene::NotesLiveAgain { LiveState::Again } else { LiveState::On });
-                        st.notes.words = live_words();
+                        st.notes.words = if scene == Scene::NotesTranslate { crate::pages::notes::picture_translated() } else { live_words() };
                         // Catch me up, answered: his lines where the words were.
                         if scene == Scene::NotesAnswer {
                             st.notes.ask = crate::pages::notes::picture_answer();
