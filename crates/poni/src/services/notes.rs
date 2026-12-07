@@ -439,6 +439,9 @@ pub struct Job {
     pub take: Take,
     pub started: LocalDateTime,
     pub lang: Lang,
+    /// A translated meeting: when its audio goes up instead of its live
+    /// words, the server translates it as it hears it.
+    pub translate: Option<notes::Translate>,
     /// The self-test's own server and key, in place of api.oyenza.app and
     /// this PC's sign-in.
     pub api: Option<(String, String)>,
@@ -532,7 +535,7 @@ impl Sender<'_> {
         let auth = format!("Bearer {key}");
         let headers = [("Authorization", auth.as_str())];
         let base = self.base();
-        let body = self.call(|| self.client.send(Method::Post, &notes::start_url(&base), &headers, Some(&notes::start_body(self.job.lang)), CALL_TIMEOUT))?;
+        let body = self.call(|| self.client.send(Method::Post, &notes::start_url(&base), &headers, Some(&notes::start_body(self.job.lang, self.job.translate)), CALL_TIMEOUT))?;
         let id = notes::parse_started(&body).ok_or(Problem::Server)?;
         let parts = self.job.take.parts.len() as u32;
         for (n, path) in self.job.take.parts.iter().enumerate() {

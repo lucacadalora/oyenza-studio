@@ -1,7 +1,8 @@
 //! Live words against a stand-in of this run's own on 127.0.0.1: it plays
 //! the Oyenza server (the meeting, its keys, the finish, the notes) and
 //! the speech service (a WebSocket that answers one word for every 300 ms
-//! of sound, the last three not final yet). The sound says where it is: every 300 ms
+//! of sound, the last three not final yet; asked to translate, a piece of
+//! translation after every word it makes final). The sound says where it is: every 300 ms
 //! block of it holds its own number, and the stand-in names each word after
 //! the block it heard, so a transcript that lost, doubled or reordered
 //! anything over a dropped line reads wrong. Runs on Windows (WinHTTP) and
@@ -37,11 +38,15 @@ struct Plan {
     mode: Mode,
     /// The finish won't take a transcript (409 not_live).
     refuse_transcript: bool,
+    /// The PC asks for Live translation, and the server doesn't take it
+    /// (an older one, or its switch is off).
+    translate: bool,
+    no_translate: bool,
 }
 
 impl Default for Plan {
     fn default() -> Plan {
-        Plan { offer: true, refuse_key: None, mode: Mode::Clean, refuse_transcript: false }
+        Plan { offer: true, refuse_key: None, mode: Mode::Clean, refuse_transcript: false, translate: false, no_translate: false }
     }
 }
 
@@ -79,7 +84,7 @@ impl Stand {
     }
 
     fn setup(&self) -> Setup {
-        Setup { api: Some((self.base(), KEY.into())), lang: Lang::Auto, quiet: Duration::from_secs(2) }
+        Setup { api: Some((self.base(), KEY.into())), lang: Lang::Auto, translate: self.plan.translate.then_some(notes::ZH_EN), quiet: Duration::from_secs(2) }
     }
 
     fn log(&self, line: String) {
@@ -128,8 +133,12 @@ impl Stand {
             ("POST", []) => {
                 seen.meetings += 1;
                 let id = format!("m{}", seen.meetings);
-                seen.log.push(format!("start {id}"));
-                let live = if p.offer { r#","live":{"left_min":600,"cap_min":600}"# } else { "" };
+                seen.log.push(format!("start {id}{}", if body.contains(r#""translate":{"from":"zh","to":"en"}"#) { " translate" } else { "" }));
+                let live = match (p.offer, p.no_translate) {
+                    (false, _) => "",
+                    (true, true) => r#","live":{"left_min":600,"cap_min":600}"#,
+                    (true, false) => r#","translate":true,"live":{"left_min":600,"cap_min":600,"translate":true}"#,
+                };
                 (200, format!(r#"{{"id":"{id}","part_max":12582912,"max_secs":10800,"today":{{"used_min":0,"cap_min":240}}{live}}}"#))
             }
             ("POST", [id, "live"]) => {
@@ -199,6 +208,7 @@ impl Stand {
         let bad = line == 1 && matches!(self.plan.mode, Mode::Abort | Mode::Stall);
         let (mut samples, mut names, mut done, mut said) = (0usize, Vec::<i16>::new(), 0usize, 0usize);
         let mut started = false;
+        let mut translating = false;
         let mut partial = Vec::new();
         loop {
             let Ok((op, data)) = read_frame(&mut c) else { return };
@@ -206,7 +216,9 @@ impl Stand {
                 1 if !started => {
                     started = true;
                     let v: serde_json::Value = serde_json::from_slice(&data).unwrap_or_default();
-                    self.log(format!("line {line} model={} hints={}", v["model"].as_str().unwrap_or(""), v["language_hints"][0].as_str().unwrap_or("")));
+                    translating = v["translation"]["type"].as_str() == Some("one_way");
+                    let asked = v["translation"]["target_language"].as_str().map(|t| format!(" translate={t}")).unwrap_or_default();
+                    self.log(format!("line {line} model={} hints={}{asked}", v["model"].as_str().unwrap_or(""), v["language_hints"][0].as_str().unwrap_or("")));
                 }
                 2 => {
                     partial.extend_from_slice(&data);
@@ -231,7 +243,7 @@ impl Stand {
                         said = n;
                         let from = done;
                         done = done.max(n.saturating_sub(3));
-                        if send_text(&mut c, &tokens(&names, from, n, done, false)).is_err() {
+                        if send_text(&mut c, &tokens(&names, from, n, done, false, translating)).is_err() {
                             return;
                         }
                     }
@@ -242,7 +254,7 @@ impl Stand {
                     }
                     let n = samples / BLOCK;
                     self.log(format!("line {line} ended with {n} words"));
-                    let _ = send_text(&mut c, &tokens(&names, done, n, n, true));
+                    let _ = send_text(&mut c, &tokens(&names, done, n, n, true, translating));
                     let _ = c.write_all(&[0x88, 0x02, 0x03, 0xe8]);
                     return;
                 }
@@ -255,10 +267,21 @@ impl Stand {
 
 /// The speech service's answer, as it gives it: the words from `from` (the first not
 /// yet final: a final word comes once) to `n`, those before `done` final.
-fn tokens(names: &[i16], from: usize, n: usize, done: usize, finished: bool) -> String {
-    let t: Vec<serde_json::Value> = (from..n)
-        .map(|k| serde_json::json!({"text": format!(" w{}", names[k]), "start_ms": k * 300, "end_ms": k * 300 + 280, "is_final": k < done, "speaker": "1"}))
+/// Translating, every word says so, and after the final ones comes their
+/// translation: final, with no times.
+fn tokens(names: &[i16], from: usize, n: usize, done: usize, finished: bool, translating: bool) -> String {
+    let mut t: Vec<serde_json::Value> = (from..n)
+        .map(|k| {
+            let mut w = serde_json::json!({"text": format!(" w{}", names[k]), "start_ms": k * 300, "end_ms": k * 300 + 280, "is_final": k < done, "speaker": "1"});
+            if translating {
+                w["translation_status"] = "original".into();
+            }
+            w
+        })
         .collect();
+    if translating {
+        t.extend((from..done.min(n)).map(|k| serde_json::json!({"text": format!(" t{}", names[k]), "is_final": true, "speaker": "1", "language": "en", "source_language": "zh", "translation_status": "translation"})));
+    }
     serde_json::json!({"tokens": t, "final_audio_proc_ms": done * 300, "total_audio_proc_ms": n * 300, "finished": finished}).to_string()
 }
 
@@ -476,7 +499,7 @@ fn hand_over(s: &Stand, live: Option<LiveWords>, dir: &std::path::Path) -> Reply
     let sink = crate::events::EventSink::new(tx, crate::events::SendHwnd(0));
     #[cfg(target_os = "macos")]
     let sink = crate::events::EventSink::new(tx);
-    let job = crate::services::notes::Job { take: take(&dir.join("audio")), started: Default::default(), lang: Lang::Auto, api: Some((s.base(), KEY.into())), out: dir.join("notes"), live };
+    let job = crate::services::notes::Job { take: take(&dir.join("audio")), started: Default::default(), lang: Lang::Auto, translate: s.plan.translate.then_some(notes::ZH_EN), api: Some((s.base(), KEY.into())), out: dir.join("notes"), live };
     crate::services::notes::send(job, &sink);
     loop {
         match rx.recv_timeout(Duration::from_secs(60)).expect("an answer") {
@@ -508,6 +531,39 @@ fn a_meeting_heard_live_goes_up_as_words_not_audio() {
     assert_eq!(body["transcript"][0]["text"].as_str(), Some(expected(20).as_str()));
     assert!(!dir.join("audio").exists(), "the recording goes once the notes are saved");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_translated_meeting_asks_for_it_and_hands_over_both_lines() {
+    let s = Stand::start(Plan { translate: true, ..Plan::default() });
+    let mut lw = LiveWords::start(s.setup()).unwrap();
+    feed(&lw.feed(), 20);
+    let shown = lw.changed().expect("the page heard about it").1;
+    assert!(!shown.untranslated && shown.tr.len() == shown.turns.len() && !shown.tr[0].is_empty(), "{shown:?}");
+    let dir = scratch("translated");
+    let r = hand_over(&s, Some(lw), &dir);
+    assert!(matches!(r, Reply::Saved(_)), "{r:?}");
+    let log = s.logged();
+    assert!(log.contains(&"start m1 translate".to_string()), "{log:?}");
+    assert!(log.contains(&"line 1 model=live-v1 hints=zh translate=en".to_string()), "{log:?}");
+    let body: serde_json::Value = serde_json::from_str(&s.seen.lock().unwrap().finish[0]).unwrap();
+    assert_eq!(body["transcript"][0]["text"].as_str(), Some(expected(20).as_str()));
+    assert_eq!(body["transcript"][0]["tr"].as_str(), Some((0..20).map(|k| format!("t{k}")).collect::<Vec<_>>().join(" ").as_str()));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_server_that_does_not_translate_gets_plain_live_words() {
+    let s = Stand::start(Plan { translate: true, no_translate: true, ..Plan::default() });
+    let mut lw = LiveWords::start(s.setup()).unwrap();
+    feed(&lw.feed(), 20);
+    let shown = lw.changed().expect("the page heard about it").1;
+    assert!(shown.untranslated && shown.tr.is_empty(), "{shown:?}");
+    let h = lw.finish().expect("heard");
+    assert_eq!(words(&h), expected(20));
+    assert!(h.lines.iter().all(|l| l.tr.is_empty()));
+    // Nothing was asked of the speech service that the server didn't agree to.
+    assert!(s.logged().contains(&"line 1 model=live-v1 hints=id".to_string()), "{:?}", s.logged());
 }
 
 #[test]

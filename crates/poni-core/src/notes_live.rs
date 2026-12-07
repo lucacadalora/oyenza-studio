@@ -13,7 +13,7 @@
 //! a line drops, and the transcript handed over. The sockets and the worker
 //! are `services/notes_live.rs`.
 
-use crate::notes::{Lang, Line, PATH, RATE};
+use crate::notes::{Lang, Line, Translate, PATH, RATE};
 use serde_json::{json, Value};
 use std::collections::VecDeque;
 
@@ -35,8 +35,10 @@ const PAUSE_MS: u64 = 3_000;
 /// them the meeting goes as audio.
 const MAX_LINES: usize = 20_000;
 const MAX_CHARS: usize = 600_000;
-/// Turns the page keeps for showing, and the most of each.
+/// Turns the page keeps for showing, and the most of each. A translated
+/// meeting's turns are a sentence each, in two lines: more of them.
 const SHOWN_TURNS: usize = 4;
+const SHOWN_TURNS_TRANSLATED: usize = 6;
 const SHOWN_CHARS: usize = 280;
 
 // ---------------------------------------------------------------- the Oyenza server
@@ -52,12 +54,15 @@ pub fn key_url(base: &str, id: &str) -> String {
 pub struct Offer {
     pub left_min: u32,
     pub cap_min: u32,
+    /// The server takes a translated meeting (`live.translate`): without
+    /// it the words show as they are said, and nothing is translated.
+    pub translate: bool,
 }
 
 pub fn parse_offer(body: &str) -> Option<Offer> {
     let v: Value = serde_json::from_str(body).ok()?;
     let l = &v["live"];
-    Some(Offer { left_min: l["left_min"].as_u64()?.min(u32::MAX as u64) as u32, cap_min: l["cap_min"].as_u64()?.min(u32::MAX as u64) as u32 })
+    Some(Offer { left_min: l["left_min"].as_u64()?.min(u32::MAX as u64) as u32, cap_min: l["cap_min"].as_u64()?.min(u32::MAX as u64) as u32, translate: l["translate"].as_bool() == Some(true) })
 }
 
 /// `POST /island/notes/:id/live`: one stream's single-use key.
@@ -144,14 +149,23 @@ pub fn parse_endpoint(url: &str) -> Option<Endpoint> {
 
 /// The first message of a stream: 16 kHz mono PCM, Indonesian and English,
 /// voices told apart. No endpoint detection: the speech service says it spoils the
-/// speaker labels.
-pub fn start_message(model: &str, lang: Lang) -> String {
-    let hints = if lang == Lang::En { ["en", "id"] } else { ["id", "en"] };
-    json!({
+/// speaker labels. A translated meeting expects its own two languages
+/// instead, and asks for everything said in its second one too: one way,
+/// so what is already said in that language comes back as it is.
+pub fn start_message(model: &str, lang: Lang, translate: Option<Translate>) -> String {
+    let hints = match translate {
+        Some(t) => [t.from, t.to],
+        None if lang == Lang::En => ["en", "id"],
+        None => ["id", "en"],
+    };
+    let mut m = json!({
         "model": model, "audio_format": "pcm_s16le", "sample_rate": RATE, "num_channels": 1,
         "language_hints": hints, "enable_speaker_diarization": true,
-    })
-    .to_string()
+    });
+    if let Some(t) = translate {
+        m["translation"] = json!({ "type": "one_way", "target_language": t.to });
+    }
+    m.to_string()
 }
 
 /// One word (or a piece of one) as the speech service gives it.
@@ -164,6 +178,10 @@ pub struct Word {
     /// The voice, counted on across streams: a new stream's labels are new
     /// people (the speech service starts its own again at 1).
     pub who: u32,
+    /// A piece of the translation of the words before it, not something
+    /// said. It has no time of its own: it stands at the end of the last
+    /// word said.
+    pub tr: bool,
 }
 
 /// What a message from the speech service brought.
@@ -197,6 +215,9 @@ pub struct Live {
     pub lost_ms: u64,
     /// Bumped on every change the page would show.
     pub changes: u64,
+    /// The meeting is translated: a turn ends with its sentence, so each
+    /// stands over its own translation.
+    pub translating: bool,
 }
 
 fn ms(samples: u64) -> u64 {
@@ -279,10 +300,26 @@ impl Live {
             if text.is_empty() || (text.starts_with('<') && text.ends_with('>')) {
                 continue;
             }
+            let fin = t["is_final"].as_bool() == Some(true);
+            if t["translation_status"].as_str() == Some("translation") {
+                // The translation of the words just made final. It comes
+                // final, a clause at a time, with no times: one that isn't
+                // final yet comes again, so it waits.
+                if fin {
+                    let at = self.done.last().map_or(self.base_ms, |w| w.end);
+                    let who = match t["speaker"].as_str() {
+                        Some(label) => self.who(label),
+                        None => self.done.last().map_or(0, |w| w.who),
+                    };
+                    self.done.push(Word { text: text.into(), start: at, end: at, who, tr: true });
+                    fresh += 1;
+                }
+                continue;
+            }
             let who = self.who(t["speaker"].as_str().unwrap_or(""));
-            let w = Word { text: text.into(), start: self.base_ms + t["start_ms"].as_u64().unwrap_or(0), end: self.base_ms + t["end_ms"].as_u64().unwrap_or(0), who };
+            let w = Word { text: text.into(), start: self.base_ms + t["start_ms"].as_u64().unwrap_or(0), end: self.base_ms + t["end_ms"].as_u64().unwrap_or(0), who, tr: false };
             fresh += 1;
-            if t["is_final"].as_bool() == Some(true) {
+            if fin {
                 self.done.push(w)
             } else {
                 self.grey.push(w)
@@ -302,13 +339,22 @@ impl Live {
     /// The final words as turns: a new line when the voice changes or
     /// after a pause. `who` is "Speaker N": v1 shows no names (the speech service's
     /// labels swapped in a long real meeting), and the notes writer reads
-    /// the turns.
+    /// the turns. In a translated meeting a turn also ends with its
+    /// sentence, and carries the translation that came after its words.
     pub fn lines(&self) -> Vec<Line> {
         let mut out: Vec<Line> = Vec::new();
         let (mut who, mut end) = (0, 0);
         for w in &self.done {
-            if out.is_empty() || w.who != who || w.start >= end + PAUSE_MS {
-                out.push(Line { t: w.start as f64 / 1000.0, who: format!("Speaker {}", w.who), text: String::new() });
+            if w.tr {
+                // Under the turn it follows: the service translates what it has just made final.
+                if let Some(l) = out.last_mut() {
+                    l.tr.push_str(&w.text);
+                }
+                continue;
+            }
+            let sentence = self.translating && out.last().is_some_and(|l| ends_sentence(&l.text));
+            if out.is_empty() || w.who != who || w.start >= end + PAUSE_MS || sentence {
+                out.push(Line { t: w.start as f64 / 1000.0, who: format!("Speaker {}", w.who), ..Default::default() });
                 who = w.who;
             }
             out.last_mut().unwrap().text.push_str(&w.text);
@@ -316,6 +362,7 @@ impl Live {
         }
         for l in &mut out {
             l.text = l.text.split_whitespace().collect::<Vec<_>>().join(" ");
+            l.tr = l.tr.split_whitespace().collect::<Vec<_>>().join(" ");
         }
         out.retain(|l| !l.text.is_empty());
         out
@@ -329,14 +376,27 @@ impl Live {
         let mut lines = self.lines();
         let mut grey: String = self.grey.iter().map(|w| w.text.as_str()).collect();
         grey = grey.split_whitespace().collect::<Vec<_>>().join(" ");
-        let last = lines.split_off(lines.len().saturating_sub(SHOWN_TURNS));
+        let keep = if self.translating { SHOWN_TURNS_TRANSLATED } else { SHOWN_TURNS };
+        let last = lines.split_off(lines.len().saturating_sub(keep));
         let mut turns = Vec::with_capacity(last.len());
+        let mut tr = Vec::new();
         for (i, l) in last.iter().enumerate() {
             let text = tail(&l.text, SHOWN_CHARS);
             turns.push(if i == 0 || last[i - 1].who != l.who { format!("{}: {text}", l.who) } else { text });
+            if self.translating {
+                tr.push(tail(&l.tr, SHOWN_CHARS));
+            }
         }
-        Shown { turns, grey: tail(&grey, SHOWN_CHARS) }
+        Shown { turns, tr, grey: tail(&grey, SHOWN_CHARS), untranslated: false }
     }
+}
+
+/// Whether a turn so far ends a sentence, by the full stops Chinese and
+/// Japanese are written with. Not by `.`, `!` or `?`: those also stand
+/// inside a sentence ("3.5", "Mr."), and a turn already in the language
+/// read needs no line of its own for each.
+pub fn ends_sentence(said: &str) -> bool {
+    matches!(said.trim_end().chars().last(), Some('\u{3002}' | '\u{ff01}' | '\u{ff1f}'))
 }
 
 /// The end of `s`, at most `n` characters, cut at a space.
@@ -356,7 +416,14 @@ fn tail(s: &str, n: usize) -> String {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Shown {
     pub turns: Vec<String>,
+    /// A translated meeting: each turn's translation, by its place in
+    /// `turns` (empty while it hasn't come, or when the turn needs none).
+    /// Empty when the meeting isn't translated.
+    pub tr: Vec<String>,
     pub grey: String,
+    /// Translation was asked for and the server doesn't offer it: the
+    /// words show as they are said.
+    pub untranslated: bool,
 }
 
 // ---------------------------------------------------------------- handing it over
@@ -376,7 +443,7 @@ pub struct Heard {
 impl Heard {
     /// Good to hand over instead of the audio.
     pub fn usable(&self) -> bool {
-        self.whole && !self.lines.is_empty() && self.lines.len() <= MAX_LINES && self.lines.iter().map(|l| l.text.len()).sum::<usize>() <= MAX_CHARS
+        self.whole && !self.lines.is_empty() && self.lines.len() <= MAX_LINES && self.lines.iter().map(|l| l.text.len() + l.tr.len()).sum::<usize>() <= MAX_CHARS
     }
 }
 
@@ -387,7 +454,7 @@ pub fn whole(finished: bool, lost_ms: u64) -> bool {
 
 /// `POST …/finish` with the words heard live, and the recording's length.
 pub fn finish_body(secs: f64, lines: &[Line]) -> String {
-    let t: Vec<Value> = lines.iter().map(|l| json!({ "t": (l.t * 10.0).round() / 10.0, "who": l.who, "text": l.text })).collect();
+    let t: Vec<Value> = lines.iter().map(Line::json).collect();
     json!({ "secs": secs.max(0.0).round(), "transcript": t }).to_string()
 }
 
@@ -413,7 +480,8 @@ mod tests {
     #[test]
     fn the_servers_answers() {
         assert_eq!(key_url("http://127.0.0.1:9", "a b"), "http://127.0.0.1:9/island/notes/a%20b/live");
-        assert_eq!(parse_offer(r#"{"id":"x","live":{"left_min":540,"cap_min":600}}"#), Some(Offer { left_min: 540, cap_min: 600 }));
+        assert_eq!(parse_offer(r#"{"id":"x","live":{"left_min":540,"cap_min":600}}"#), Some(Offer { left_min: 540, cap_min: 600, translate: false }));
+        assert_eq!(parse_offer(r#"{"id":"x","translate":true,"live":{"left_min":9,"cap_min":360,"translate":true}}"#).map(|o| o.translate), Some(true));
         assert_eq!(parse_offer(r#"{"id":"x","max_secs":10800}"#), None, "an older server, or live words off");
         let k = parse_key(r#"{"key":"tmp","url":"wss://listen.example.com/transcribe-websocket","model":"live-v1","open_secs":60,"max_secs":3600}"#).unwrap();
         assert_eq!((k.key.as_str(), k.max_secs, k.open_secs), ("tmp", 3600, 60));
@@ -438,10 +506,14 @@ mod tests {
         assert_eq!(parse_endpoint("ws://example.com/t"), None, "plain only to this PC");
         assert_eq!(parse_endpoint("https://x/y"), None);
         assert_eq!(parse_endpoint("wss://a b/y"), None);
-        let m: Value = serde_json::from_str(&start_message("live-v1", Lang::Auto)).unwrap();
+        let m: Value = serde_json::from_str(&start_message("live-v1", Lang::Auto, None)).unwrap();
         assert_eq!((m["sample_rate"].as_u64(), m["language_hints"][0].as_str(), m["enable_speaker_diarization"].as_bool()), (Some(16000), Some("id"), Some(true)));
         assert!(m.get("api_key").is_none(), "the key goes in the header, never in a message");
-        assert_eq!(serde_json::from_str::<Value>(&start_message("m", Lang::En)).unwrap()["language_hints"][0], "en");
+        assert!(m.get("translation").is_none(), "nothing is translated unless the meeting asks");
+        assert_eq!(serde_json::from_str::<Value>(&start_message("m", Lang::En, None)).unwrap()["language_hints"][0], "en");
+        let t: Value = serde_json::from_str(&start_message("m", Lang::Auto, Some(crate::notes::ZH_EN))).unwrap();
+        assert_eq!(t["language_hints"], json!(["zh", "en"]));
+        assert_eq!(t["translation"], json!({ "type": "one_way", "target_language": "en" }));
     }
 
     #[test]
@@ -451,11 +523,73 @@ mod tests {
         assert_eq!((l.done.len(), l.grey.len()), (0, 1));
         let c = l.changes;
         l.take(&msg(vec![tok("halo", 0, 300, true, "1"), tok(" se", 300, 400, false, "1")], 300));
-        assert_eq!(l.lines(), vec![Line { t: 0.0, who: "Speaker 1".into(), text: "halo".into() }]);
-        assert_eq!(l.shown(), Shown { turns: vec!["Speaker 1: halo".into()], grey: "se".into() });
+        assert_eq!(l.lines(), vec![Line { t: 0.0, who: "Speaker 1".into(), text: "halo".into(), ..Default::default() }]);
+        assert_eq!(l.shown(), Shown { turns: vec!["Speaker 1: halo".into()], grey: "se".into(), ..Default::default() });
         assert!(l.changes > c);
         l.take(&msg(vec![tok("<end>", 400, 400, true, "1")], 400));
         assert_eq!(l.done.len(), 1, "markers are not words");
+    }
+
+    /// A token as a translated stream gives it: what was said (`original`,
+    /// or `none` when it needs no translation) with its times, or a piece
+    /// of the translation, which has none.
+    fn said(text: &str, s: u64, e: u64, fin: bool, who: &str, status: &str) -> Value {
+        json!({"text": text, "start_ms": s, "end_ms": e, "is_final": fin, "speaker": who, "language": "zh", "translation_status": status})
+    }
+
+    fn translated(text: &str, who: &str) -> Value {
+        json!({"text": text, "is_final": true, "speaker": who, "language": "en", "source_language": "zh", "translation_status": "translation"})
+    }
+
+    #[test]
+    fn a_translated_meeting_keeps_each_sentence_over_its_translation() {
+        let mut l = Live { translating: true, ..Default::default() };
+        // Said, still grey: nothing of it is translated yet.
+        l.take(&msg(vec![said("\u{6240}\u{4ee5}", 300, 700, false, "1", "original")], 0));
+        assert_eq!((l.done.len(), l.shown().grey.as_str()), (0, "\u{6240}\u{4ee5}"));
+        // A clause made final, then its translation in a message of its own.
+        l.take(&msg(vec![said("\u{6240}\u{4ee5}", 300, 700, true, "1", "original"), said("\u{6728}\u{6750}\u{5f88}\u{8d35}\u{3002}", 700, 1900, true, "1", "original")], 1900));
+        l.take(&msg(vec![translated("So", "1"), translated(" wood", "1"), translated(" is expensive.", "1")], 1900));
+        // The next sentence of the same voice, with no pause: a turn of its own.
+        l.take(&msg(vec![said("\u{597d}\u{3002}", 2000, 2400, true, "1", "original")], 2400));
+        l.take(&msg(vec![translated("Okay.", "1")], 2400));
+        // English needs no translation, and a full stop inside it starts no new turn.
+        l.take(&msg(vec![said("Version", 2500, 2900, true, "2", "none"), said(" 3.", 2900, 3100, true, "2", "none"), said("5 is out.", 3100, 3600, true, "2", "none"), said(" Good.", 3600, 3900, true, "2", "none")], 3900));
+        let lines = l.lines();
+        assert_eq!(
+            lines.iter().map(|x| (x.who.as_str(), x.text.as_str(), x.tr.as_str())).collect::<Vec<_>>(),
+            [("Speaker 1", "\u{6240}\u{4ee5}\u{6728}\u{6750}\u{5f88}\u{8d35}\u{3002}", "So wood is expensive."), ("Speaker 1", "\u{597d}\u{3002}", "Okay."), ("Speaker 2", "Version 3.5 is out. Good.", "")]
+        );
+        assert_eq!((lines[0].t, lines[1].t), (0.3, 2.0), "a turn's time is its first word's: the translation has none");
+        // Translated pieces are not sound: nothing waits on them, and a new line's people still count on.
+        assert_eq!((l.done.iter().filter(|w| w.tr).count(), l.done.iter().filter(|w| w.tr).map(|w| w.who).max()), (4, Some(1)));
+        let shown = l.shown();
+        assert_eq!(shown.turns, ["Speaker 1: \u{6240}\u{4ee5}\u{6728}\u{6750}\u{5f88}\u{8d35}\u{3002}", "\u{597d}\u{3002}", "Speaker 2: Version 3.5 is out. Good."]);
+        assert_eq!(shown.tr, ["So wood is expensive.", "Okay.", ""]);
+        // Handed over with its second line, and counted with it.
+        let body: Value = serde_json::from_str(&finish_body(4.0, &lines)).unwrap();
+        assert_eq!((body["transcript"][0]["tr"].as_str(), body["transcript"][2].get("tr")), (Some("So wood is expensive."), None));
+        assert!(Heard { id: "x".into(), lines: lines.clone(), whole: true, lost_ms: 0 }.usable());
+        let long = Line { text: "x".into(), tr: "y".repeat(MAX_CHARS), ..Default::default() };
+        assert!(!Heard { id: "x".into(), lines: vec![long], whole: true, lost_ms: 0 }.usable(), "the translation counts toward the server's limit");
+    }
+
+    #[test]
+    fn a_meeting_that_is_not_translated_reads_a_translated_stream_as_plain_words() {
+        // The same tokens without the meeting asking: no sentence turns, and
+        // a translation that comes anyway is kept under its turn, not as words said.
+        let mut l = Live::default();
+        l.take(&msg(vec![said("\u{597d}\u{3002}", 0, 400, true, "1", "original"), said("\u{884c}\u{3002}", 400, 800, true, "1", "original")], 800));
+        assert_eq!(l.lines().iter().map(|x| x.text.as_str()).collect::<Vec<_>>(), ["\u{597d}\u{3002}\u{884c}\u{3002}"]);
+        assert!(l.shown().tr.is_empty());
+        // A translation that isn't final yet is not shown: it comes again.
+        let mut l = Live { translating: true, ..Default::default() };
+        l.take(&msg(vec![said("\u{597d}\u{3002}", 0, 400, true, "1", "original"), json!({"text": "Ok", "is_final": false, "translation_status": "translation"})], 400));
+        assert_eq!((l.done.len(), l.grey.len()), (1, 0));
+        // A translation with nothing said before it (a line that began mid-sentence) is dropped, not shown alone.
+        let mut l = Live { translating: true, ..Default::default() };
+        l.take(&msg(vec![translated("Hello", "1")], 0));
+        assert!(l.lines().is_empty());
     }
 
     #[test]

@@ -315,7 +315,14 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, area: Rect);  // draw + handle input
   and the question to a `studio-notes-ask` thread that lives for the one
   call (`POST /island/notes/:id/ask`), and the answer lands on the worker's
   board for the page (`LiveWords::asked`); the line and the recording are
-  never held up, and nothing of it is kept.
+  never held up, and nothing of it is kept. Live translation (the page's
+  third choice, `Settings::notes_translation`: Chinese to English) is the
+  same line with one more thing asked in its first message
+  (`notes_live::start_message`), once the server's answer to the new
+  meeting says it takes translated ones; the pieces of translation come
+  back between the words, and `Live::lines` keeps each sentence over its
+  own (`Line::tr`), for the page, the hand-over and the saved transcript.
+  It adds no thread, timer or call of its own.
 * Timed page changes (an Undo pill lapsing) report their deadline through
   `pages::next_wake` so the app wakes exactly then instead of polling.
   `st.accent` = Windows accent (lightened); `st.media_accent()` = album-art colour.

@@ -42,8 +42,8 @@ impl App {
                 pinfo!("notes: the kept recording was thrown away");
             }
             NotesCmd::Done => self.st.notes.reset(),
-            NotesCmd::Live(on) => {
-                self.st.settings.notes_live = on;
+            NotesCmd::Mode(mode) => {
+                self.st.settings.set_notes_mode(mode);
                 self.save_settings();
             }
             NotesCmd::Open => {
@@ -147,7 +147,7 @@ impl App {
                 self.st.notes.started(now, mic, pc);
                 // Live words, when the person turned them on: the server says whether they're offered.
                 if self.st.settings.notes_live {
-                    self.notes_live = services::notes_live::LiveWords::start(services::notes_live::Setup::new(None, poni_core::notes::Lang::Auto));
+                    self.notes_live = services::notes_live::LiveWords::start(services::notes_live::Setup::new(None, poni_core::notes::Lang::Auto, self.st.settings.notes_translation()));
                     if let Some(l) = &self.notes_live {
                         rec.feed(l.feed());
                         self.st.notes.live = Some(Default::default());
@@ -196,7 +196,7 @@ impl App {
         if live.is_some() {
             self.st.notes.reply(poni_core::notes::Reply::Writing, self.st.now);
         }
-        let job = services::notes::Job { take, started: self.notes_started, lang: poni_core::notes::Lang::Auto, api: None, out: paths::notes_dir(), live };
+        let job = services::notes::Job { take, started: self.notes_started, lang: poni_core::notes::Lang::Auto, translate: self.st.settings.notes_translation(), api: None, out: paths::notes_dir(), live };
         services::notes::send(job, &self.sink);
     }
 

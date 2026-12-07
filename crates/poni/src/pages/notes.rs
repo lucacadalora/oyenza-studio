@@ -19,11 +19,13 @@
 //!   takes the page back to it. The folder is read when the list opens,
 //!   and again when a meeting's notes are saved.
 //! - Listening: his head lifts with the voices, the time under him, a bar
-//!   for each source, and Stop. With Live words on (the person's switch on
-//!   the page before a meeting, off until they turn it on), the words show
-//!   under the bars as people talk (`poni_core::notes_live`): final ones
-//!   in white, ones that may still change in grey, the newest at the
-//!   bottom. Only here: the closed island never shows words. Under them,
+//!   for each source, and Stop. With Live words (the person's choice on
+//!   the page before a meeting: Notes only until they pick another), the
+//!   words show under the bars as people talk (`poni_core::notes_live`):
+//!   final ones in white, ones that may still change in grey, the newest
+//!   at the bottom. With Live translation each Chinese sentence stands
+//!   small and dim over its English, which is the line to read. Only
+//!   here: the closed island never shows words. Under them,
 //!   a line to ask Oyen about the meeting so far and Catch me up, for
 //!   someone who fell behind (`poni_core::notes_ask`): his answer takes
 //!   the words' place until Back, and he keeps listening meanwhile.
@@ -48,7 +50,8 @@ use poni_core::geom::{palette, Color, Point, Rect};
 use poni_core::notes::{fmt_length, CaptureIssue, Phase, Problem};
 use poni_core::notes_ask::{Ask, MAX_QUESTION};
 use poni_core::notes_library::{self as lib, Entry};
-use poni_core::notes_live::{Off as LiveOff, State as LiveState};
+use poni_core::notes_live::{ends_sentence, Off as LiveOff, Shown, State as LiveState};
+use poni_core::settings::NotesMode;
 
 /// Every state is this tall, so the island never jumps between them.
 const HEIGHT: f32 = 180.0;
@@ -82,6 +85,10 @@ const MINS_W: f32 = 56.0;
 const ROW_BUTTON: f32 = 26.0;
 /// The line to ask Oyen on, under the live words.
 const ASK_H: f32 = 28.0;
+/// Between a translated meeting's turns: each is two lines that belong together.
+const PAIR_GAP: f32 = 6.0;
+/// How a meeting is heard, as the page before a meeting offers it.
+const MODES: [(NotesMode, &str); 3] = [(NotesMode::AfterStop, "Notes only"), (NotesMode::Words, "Live words"), (NotesMode::Translation, "Live translation")];
 /// Where a deleted file goes on this computer.
 const BIN: &str = if cfg!(target_os = "macos") { "Trash" } else { "Recycle Bin" };
 const SIGN_IN_TITLE: &str = "Meeting notes by Oyen";
@@ -346,18 +353,24 @@ fn draw_idle(ui: &mut Ui, st: &mut AppState, r: Rect, all: f32) {
     };
     // The whole width, so clear of All notes above it.
     let y = para(ui, Rect::new(r.x, y + 12.0, r.w, 80.0), body, palette::TEXT_DIM);
-    // Live words: the person's own switch, and where the sound goes with it on.
-    let on = st.settings.notes_live;
-    let label = if on { "Live words on" } else { "Live words off" };
-    let w = ui.pill_width(label, on, true);
-    let style = if on { PillStyle::Primary(ACCENT) } else { PillStyle::Utility };
-    if ui.pill(wid("notes.live"), Rect::new(r.x, y + 8.0, w, PILL_SMALL), label, on.then_some(Icon::Check), style).clicked {
-        st.cmd(Command::Notes(NotesCmd::Live(!on)));
+    // How the next meeting is heard: the person's own choice, and under it
+    // what that one does and where the sound goes with it.
+    let mode = st.settings.notes_mode();
+    let sel = MODES.iter().position(|(m, _)| *m == mode).unwrap_or(0);
+    let names = MODES.map(|(_, name)| name);
+    if let Some(i) = super::settings::picker(ui, "notes.mode", r.x, y + 8.0, PILL_SMALL, &names, sel) {
+        st.cmd(Command::Notes(NotesCmd::Mode(MODES[i].0)));
     }
-    let says = "See the words as people talk. The sound goes to Jatevo AI's audio API during the meeting.";
+    let says = match mode {
+        NotesMode::AfterStop => "Oyen writes the notes and the transcript when you stop.",
+        NotesMode::Words => "See the words as people talk. The sound goes to Jatevo AI's audio API during the meeting.",
+        NotesMode::Translation => "Chinese shows in English as people talk, and the notes are in English. The sound goes to Jatevo AI's audio API during the meeting.",
+    };
     let cap = TextStyle::caption().color(palette::TEXT_FAINT).wrap().top();
-    ui.c.text(says, Rect::new(r.x + w + 10.0, y + 7.0, (r.w - w - 10.0).max(0.0), 32.0), &cap);
-    let y = y + 8.0 + PILL_SMALL;
+    let y = y + 8.0 + PILL_SMALL + 5.0;
+    let (_, h) = ui.c.measure(says, &cap, r.w);
+    ui.c.text(says, Rect::new(r.x, y, r.w, h + 1.0), &cap);
+    let y = y + h;
     let foot = Rect::new(r.x, r.bottom() - PILL_SMALL - 6.0, r.w, PILL_SMALL);
     // Only what the line shows: a meeting's transcript can run to thousands of lines.
     let last = st.notes.last.as_ref().map(|l| (l.notes.title.clone(), l.notes.secs));
@@ -745,7 +758,11 @@ fn draw_asked(ui: &mut Ui, st: &mut AppState, r: Rect) {
 fn draw_words(ui: &mut Ui, st: &AppState, r: Rect, state: LiveState) {
     let w = &st.notes.words;
     let said = w.turns.join("\n");
+    // Asked for with this meeting, and not refused by the server.
+    let translating = !w.untranslated && (!w.tr.is_empty() || st.settings.notes_translation().is_some());
     let note = match state {
+        LiveState::Connecting | LiveState::On if w.untranslated => Some("Live translation isn't available right now. The words show as they are said."),
+        LiveState::Connecting | LiveState::On if said.is_empty() && w.grey.is_empty() && translating => Some("Words will show here as people talk, Chinese with its English under it\u{2026}"),
         LiveState::Connecting | LiveState::On if said.is_empty() && w.grey.is_empty() => Some("Words will show here as people talk\u{2026}"),
         LiveState::Connecting | LiveState::On => None,
         LiveState::Again => Some("Reconnecting\u{2026} The recording goes on."),
@@ -762,9 +779,12 @@ fn draw_words(ui: &mut Ui, st: &AppState, r: Rect, state: LiveState) {
         let y = if said.is_empty() { r.y + 2.0 } else { r.bottom() - h };
         ui.c.text(note, Rect::new(r.x, y, r.w, h + 1.0), &style);
         r.h = (r.h - h - 4.0).max(0.0);
-        if said.is_empty() {
+        if said.is_empty() && w.grey.is_empty() {
             return;
         }
+    }
+    if !w.tr.is_empty() {
+        return draw_pairs(ui, w, r);
     }
     let all = match (said.is_empty(), w.grey.is_empty()) {
         (_, true) => said.clone(),
@@ -781,6 +801,78 @@ fn draw_words(ui: &mut Ui, st: &AppState, r: Rect, state: LiveState) {
     ui.c.text(&all, Rect::new(r.x, y, r.w, h + 1.0), &style.color(palette::TEXT_FAINT));
     if !said.is_empty() {
         ui.c.text(&said, Rect::new(r.x, y, r.w, h + 1.0), &style.color(palette::TEXT));
+    }
+    ui.c.unclip();
+}
+
+/// A translated meeting's turns in `r`: what was said, small and dim, over
+/// its translation, the line to read. A turn that needs none (said in the
+/// language read already) is that line itself. The words that may still
+/// change go on in grey where the speaking is. Once the turns fill the room
+/// the oldest leave whole, so no line is ever cut in half.
+fn draw_pairs(ui: &mut Ui, w: &Shown, r: Rect) {
+    let said = TextStyle::caption().wrap().top();
+    let read = TextStyle::footnote().wrap().top();
+    // What was said, how much of it is final, and its translation.
+    let mut turns: Vec<(String, usize, &str)> = w.turns.iter().zip(&w.tr).map(|(t, tr)| (t.clone(), t.len(), tr.as_str())).collect();
+    if !w.grey.is_empty() {
+        match turns.last_mut() {
+            // The same sentence going on: on its line (a space only between words written with them).
+            Some((text, ..)) if !ends_sentence(text) => {
+                if text.ends_with(|c: char| c.is_ascii()) && w.grey.starts_with(|c: char| c.is_ascii()) {
+                    text.push(' ');
+                }
+                text.push_str(&w.grey);
+            }
+            _ => turns.push((w.grey.clone(), 0, "")),
+        }
+    }
+    // A turn with no translation: one still to come (Chinese: it waits dim, and doesn't turn white for a moment
+    // first), or one that needs none.
+    let waits = |text: &str| text.chars().any(|c| c >= '\u{2e80}');
+    // Newest first, and only the turns that fit whole: a line cut in half at
+    // the top reads as a fault, and nothing above the room is measured or drawn.
+    let mut fit: Vec<(usize, f32, f32)> = Vec::new();
+    let mut used = 0.0;
+    for (i, (text, _, tr)) in turns.iter().enumerate().rev() {
+        let own = tr.is_empty() && !waits(text);
+        let top = ui.c.measure(text, if own { &read } else { &said }, r.w).1;
+        let under = if tr.is_empty() { 0.0 } else { ui.c.measure(tr, &read, r.w).1 };
+        let h = top + under + if fit.is_empty() { 0.0 } else { PAIR_GAP };
+        if used + h > r.h && !fit.is_empty() {
+            break;
+        }
+        used += h;
+        fit.push((i, top, under));
+    }
+    // From the top; one turn longer than the room keeps its end in sight.
+    let mut y = if used <= r.h { r.y } else { r.bottom() - used };
+    ui.c.clip(r);
+    for &(i, top, under) in fit.iter().rev() {
+        let (text, fin, tr) = &turns[i];
+        let own = tr.is_empty() && !waits(text);
+        let style = if own { &read } else { &said };
+        let at = Rect::new(r.x, y, r.w, top + 1.0);
+        // The words that may still change in grey, then the final ones over
+        // them: the same lines, since the final words are the start of the
+        // same text. A turn that is all final is drawn once.
+        if *fin < text.len() {
+            ui.c.text(text, at, &style.color(palette::TEXT_FAINT));
+        }
+        if *fin > 0 {
+            let colour = match (own, *fin < text.len()) {
+                (true, _) => palette::TEXT,
+                (false, false) => palette::TEXT_DIM,
+                // Over the grey, as much of its own as makes the two together a finished line's dim: the sentence
+                // doesn't change shade when its last word turns final.
+                (false, true) => Color::white(1.0 - (1.0 - palette::TEXT_DIM.a) / (1.0 - palette::TEXT_FAINT.a)),
+            };
+            ui.c.text(&text[..*fin], at, &style.color(colour));
+        }
+        if !tr.is_empty() {
+            ui.c.text(tr, Rect::new(r.x, y + top, r.w, under + 1.0), &read.color(palette::TEXT));
+        }
+        y += top + under + PAIR_GAP;
     }
     ui.c.unclip();
 }
@@ -933,6 +1025,29 @@ pub fn picture_library(today: &LocalDateTime) -> Vec<Entry> {
             Entry { file: name.clone(), name, started, title: title.to_string(), mins: Some(mins) }
         })
         .collect()
+}
+
+/// A made-up conference talk heard with Live translation, for the same
+/// pictures: two Chinese sentences over their English, a question from
+/// the floor in English (it needs no translation), and an answer still
+/// being said. Speaker labels, no names.
+pub fn picture_translated() -> Shown {
+    Shown {
+        turns: vec![
+            "Speaker 1: \u{5927}\u{5bb6}\u{597d}\u{ff0c}\u{6b22}\u{8fce}\u{53c2}\u{52a0}\u{4eca}\u{5929}\u{7684}\u{5927}\u{4f1a}\u{3002}".into(),
+            "\u{4eca}\u{5e74}\u{6211}\u{4eec}\u{7684}\u{91cd}\u{70b9}\u{662f}\u{628a}\u{6a21}\u{578b}\u{505a}\u{5f97}\u{66f4}\u{5c0f}\u{3001}\u{66f4}\u{5feb}\u{3002}".into(),
+            "Speaker 2: Thanks. Could you share the slides after the talk?".into(),
+            "Speaker 1: \u{5f53}\u{7136}\u{53ef}\u{4ee5}\u{ff0c}".into(),
+        ],
+        tr: vec![
+            "Hello everyone, welcome to today's conference.".into(),
+            "This year our focus is on making the models smaller and faster.".into(),
+            String::new(),
+            "Of course,".into(),
+        ],
+        grey: "\u{4f1a}\u{540e}\u{6211}\u{4eec}\u{4f1a}\u{53d1}\u{7ed9}\u{5927}\u{5bb6}".into(),
+        untranslated: false,
+    }
 }
 
 /// A made-up catch-up, for the same pictures: what Oyen answers three

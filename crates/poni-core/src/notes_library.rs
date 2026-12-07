@@ -127,7 +127,7 @@ mod tests {
     #[test]
     fn a_saved_file_reads_back_as_its_meeting() {
         let started = at(2026, 10, 29, 14, 5);
-        let n = Notes { title: "Launch plan: week 2".into(), secs: 1834, summary: vec!["A".into()], transcript: vec![Line { t: 1.0, who: "Speaker 1".into(), text: "Halo".into() }], ..Default::default() };
+        let n = Notes { title: "Launch plan: week 2".into(), secs: 1834, summary: vec!["A".into()], transcript: vec![Line { t: 1.0, who: "Speaker 1".into(), text: "Halo".into(), ..Default::default() }], ..Default::default() };
         let name = file_name(&started, &n.title);
         let text = format!("\u{feff}{}", markdown(&n, &started, true));
         let head: String = text.chars().take(HEAD_BYTES).collect();

@@ -165,9 +165,11 @@ pub enum NotesCmd {
     Copy,
     /// Back to Take notes.
     Done,
-    /// The Live words switch: words on the page while people talk (the
-    /// meeting's sound goes to Jatevo AI's audio API during it), from the next meeting.
-    Live(bool),
+    /// How the next meeting is heard: notes after Stop, Live words (the
+    /// words on the page while people talk) or Live translation (each
+    /// Chinese sentence in English too). With either of the last two the
+    /// meeting's sound goes to Jatevo AI's audio API during it.
+    Mode(poni_core::settings::NotesMode),
     /// Ask Oyen about the meeting so far, while he listens with live words:
     /// what is typed on the page (`NotesUi::ask`; nothing typed: catch me up).
     Ask,
