@@ -112,6 +112,12 @@ pub enum AppEvent {
     /// Master volume changed (0..=1). `switched`: the output device changed
     /// (headphones connected, say), not its volume.
     Volume { level: f32, muted: bool, switched: bool },
+    /// A volume key the island acted on in place of macOS's pop-up
+    /// (`services::mediakeys`): the pop-up shows even at the ends of the scale.
+    VolumeKey { level: f32, muted: bool },
+    /// The built-in display's brightness (0..=1): from a brightness key the
+    /// island acted on (`key`), or changed elsewhere.
+    Brightness { level: f32, key: bool },
     Power(PowerState),
     Bluetooth { name: String, connected: bool, battery: Option<u8>, audio: bool },
     /// A full-screen app took over (or left) the island's screen.

@@ -98,6 +98,11 @@ pub struct Settings {
     pub hud_volume: bool,
     pub hud_power: bool,
     pub hud_bluetooth: bool,
+    /// Mac: the island's volume pop-up in place of macOS's own, from the
+    /// volume keys (an event tap that needs the Accessibility permission).
+    pub replace_volume_hud: bool,
+    /// Mac: the same for the brightness keys and the built-in display.
+    pub replace_brightness_hud: bool,
     pub sounds: bool,
     /// Page shown first when expanding ("media", "today", "health", "shelf", "tasks", "focus", "ai", "oyenza").
     pub start_page: String,
@@ -283,6 +288,8 @@ impl Default for Settings {
             hud_volume: true,
             hud_power: true,
             hud_bluetooth: true,
+            replace_volume_hud: false,
+            replace_brightness_hud: false,
             sounds: true,
             start_page: "media".into(),
             remember_page: true,

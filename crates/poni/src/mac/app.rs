@@ -748,6 +748,10 @@ impl App {
         self.st.power = services::power::query();
         services::power::watch(self.sink.clone());
         services::audio::start(self.sink.clone());
+        services::mediakeys::set(&self.sink, self.st.settings.replace_volume_hud, self.st.settings.replace_brightness_hud, false);
+        if self.st.settings.replace_brightness_hud {
+            services::brightness::watch(&self.sink, true);
+        }
         self.media = Some(services::media::MediaService::start(self.mtm, self.sink.clone()));
         self.lyrics = match services::lyrics::LyricsService::start(self.sink.clone()) {
             Ok(l) => Some(l),
@@ -1051,6 +1055,15 @@ impl App {
             }
         }
         self.st.pomodoro.cfg = self.st.settings.pomodoro.clone();
+        // The volume and brightness keys: a switch just turned on may ask for Accessibility.
+        let (vol, bri) = (self.st.settings.replace_volume_hud, self.st.settings.replace_brightness_hud);
+        if (before.replace_volume_hud, before.replace_brightness_hud) != (vol, bri) {
+            let asking = (vol && !before.replace_volume_hud) || (bri && !before.replace_brightness_hud);
+            services::mediakeys::set(&self.sink, vol, bri, asking);
+        }
+        if before.replace_brightness_hud != bri {
+            services::brightness::watch(&self.sink, bri);
+        }
         if before.expanded_width != self.st.settings.expanded_width {
             self.layout_surface();
         }
@@ -1765,6 +1778,22 @@ impl App {
                 if !first && !headphones && self.st.settings.hud_volume {
                     self.st.show_hud(HudKind::Volume { level, muted }, 1.6);
                 }
+            }
+            AppEvent::Brightness { level, key } => {
+                // A key shows the pop-up; a change made elsewhere only moves one already showing.
+                let showing = matches!(self.st.hud.as_ref().map(|h| &h.kind), Some(HudKind::Brightness { .. }));
+                if key {
+                    self.st.show_hud(HudKind::Brightness { level }, 1.6);
+                } else if showing {
+                    if let Some(h) = self.st.hud.as_mut() {
+                        h.kind = HudKind::Brightness { level };
+                    }
+                }
+            }
+            AppEvent::VolumeKey { level, muted } => {
+                // In place of macOS's pop-up: it shows whatever the Volume pop-up switch says.
+                self.st.volume = VolumeState { level, muted, known: true };
+                self.st.show_hud(HudKind::Volume { level, muted }, 1.6);
             }
             AppEvent::Power(p) => {
                 let old = self.st.power;

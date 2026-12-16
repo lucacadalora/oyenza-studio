@@ -15,6 +15,9 @@ pub mod agy;
 #[path = "services/audio.rs"]
 pub mod audio;
 // Meeting notes' two sources (the microphone, and the Mac's own sound).
+// The built-in display's brightness (DisplayServices, opened when first needed).
+#[path = "services/brightness.rs"]
+pub mod brightness;
 #[path = "services/capture.rs"]
 pub mod capture;
 #[path = "services/cf.rs"]
@@ -30,6 +33,9 @@ pub mod fullscreen;
 pub mod http;
 #[path = "services/keychain.rs"]
 pub mod keychain;
+// The volume and brightness keys, in place of macOS's own pop-ups (an opt-in).
+#[path = "services/mediakeys.rs"]
+pub mod mediakeys;
 #[path = "services/media.rs"]
 pub mod media;
 #[path = "services/mediaremote.rs"]
