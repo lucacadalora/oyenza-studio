@@ -1,14 +1,14 @@
 {
   "repo": "lucacadalora/oyenza-studio",
-  "checked_at": "2026-12-15T07:07:09Z",
+  "checked_at": "2026-12-16T03:14:24Z",
   "since": "2026-10-24",
-  "downloads": 25554,
-  "github_count": 25897,
+  "downloads": 25621,
+  "github_count": 25964,
   "ci_count": 712,
-  "last_7_days": 498,
+  "last_7_days": 445,
   "latest": {
     "release": "v0.2.33",
-    "downloads": 2172
+    "downloads": 2233
   },
   "stars": 197,
   "forks": 50,
@@ -17,24 +17,24 @@
     {
       "release": "v0.2.33",
       "published": "2026-12-05T05:19:30Z",
-      "downloads": 2172,
-      "github_count": 2172,
+      "downloads": 2233,
+      "github_count": 2233,
       "ci_count": 0,
       "files": {
         "Oyen-Poni-Mac.dmg": 6,
-        "Oyen-Poni-Setup.exe": 27,
-        "Oyenza-Studio-0.2.33-mac.dmg": 248,
-        "Oyenza-Studio-0.2.33-portable.zip": 166,
-        "Oyenza-Studio-Mac.dmg": 82,
-        "Oyenza-Studio-Setup-0.2.33.exe": 1433,
-        "Oyenza-Studio-Setup.exe": 210
+        "Oyen-Poni-Setup.exe": 28,
+        "Oyenza-Studio-0.2.33-mac.dmg": 253,
+        "Oyenza-Studio-0.2.33-portable.zip": 189,
+        "Oyenza-Studio-Mac.dmg": 86,
+        "Oyenza-Studio-Setup-0.2.33.exe": 1445,
+        "Oyenza-Studio-Setup.exe": 226
       }
     },
     {
       "release": "v0.2.32",
       "published": "2026-12-04T04:18:10Z",
-      "downloads": 1179,
-      "github_count": 1179,
+      "downloads": 1180,
+      "github_count": 1180,
       "ci_count": 0,
       "files": {
         "Oyen-Poni-Mac.dmg": 3,
@@ -43,7 +43,7 @@
         "Oyenza-Studio-0.2.32-portable.zip": 12,
         "Oyenza-Studio-Mac.dmg": 3,
         "Oyenza-Studio-Setup-0.2.32.exe": 970,
-        "Oyenza-Studio-Setup.exe": 26
+        "Oyenza-Studio-Setup.exe": 27
       }
     },
     {
@@ -815,12 +815,12 @@
     {
       "release": "v0.1.1",
       "published": "2026-10-24T05:54:33Z",
-      "downloads": 311,
-      "github_count": 1023,
+      "downloads": 316,
+      "github_count": 1028,
       "ci_count": 712,
       "files": {
         "Poni-0.1.1-portable.zip": 2,
-        "Poni-Setup-0.1.1.exe": 309
+        "Poni-Setup-0.1.1.exe": 314
       }
     },
     {
@@ -1047,6 +1047,10 @@
     {
       "date": "2026-12-15",
       "downloads": 46
+    },
+    {
+      "date": "2026-12-16",
+      "downloads": 67
     }
   ]
 }
