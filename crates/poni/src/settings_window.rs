@@ -293,6 +293,10 @@ pub enum Key {
     HudVolume,
     HudPower,
     HudBluetooth,
+    /// Mac: show what plays only from the listed apps.
+    MediaOnlyApps,
+    /// Mac: one app of `media_app_rows`, by its place there.
+    MediaApp(u8),
     RememberPage,
     StartPage,
     Tab(PageKind),
@@ -347,6 +351,38 @@ fn item(key: Key, label: &str, sub: Option<&str>, ctl: Ctl) -> Item {
 
 fn switch(key: Key, label: &str, sub: Option<&str>, on: bool) -> Item {
     item(key, label, sub, Ctl::Switch(Some(on)))
+}
+
+/// The Mac's players the Music section lists: the usual music apps, the
+/// other apps let through, then whatever plays now if it isn't one of those.
+/// (bundle id, name)
+fn media_app_rows(st: &AppState) -> Vec<(String, String)> {
+    let playing: Vec<&crate::state::MediaSession> = st.media.iter().chain(st.media_hidden.iter()).collect();
+    let name_of = |id: &str| playing.iter().find(|m| m.app_id.eq_ignore_ascii_case(id)).map(|m| m.app_name.clone()).filter(|n| !n.is_empty());
+    let mut rows: Vec<(String, String)> = poni_core::settings::MUSIC_APPS.iter().map(|(id, name)| (id.to_string(), name.to_string())).collect();
+    let extra = st.settings.media_apps.iter().cloned().chain(playing.iter().map(|m| m.app_id.clone()));
+    for id in extra {
+        if !id.is_empty() && !rows.iter().any(|(r, _)| r.eq_ignore_ascii_case(&id)) {
+            let name = name_of(&id).unwrap_or_else(|| id.clone());
+            rows.push((id, name));
+        }
+    }
+    rows.truncate(u8::MAX as usize);
+    rows
+}
+
+/// Settings › Music on the Mac: show what plays from every app, or only from the ticked ones.
+fn media_apps_block(st: &AppState) -> Block {
+    let s = &st.settings;
+    let mut rows = vec![switch(Key::MediaOnlyApps, "Only from these apps", Some("A film in a browser won't take the island over"), s.media_only_apps)];
+    if s.media_only_apps {
+        let now = st.media.as_ref().or(st.media_hidden.as_ref()).map(|m| m.app_id.as_str());
+        for (i, (id, name)) in media_app_rows(st).iter().enumerate() {
+            let sub = now.filter(|n| n.eq_ignore_ascii_case(id)).map(|_| "Playing now");
+            rows.push(switch(Key::MediaApp(i as u8), name, sub, s.media_app_allowed(id)));
+        }
+    }
+    Block::Group(Some("Show what's playing from"), rows)
 }
 
 /// A section's content, top to bottom.
@@ -516,7 +552,10 @@ pub fn blocks(section: Section, st: &AppState) -> Vec<Block> {
                 ],
             ),
             Block::Group(Some("Closed island"), vec![switch(Key::MediaActivity, "Show what's playing", Some("The song and its cover on the closed island"), s.show_media_activity)]),
-        ],
+        ]
+        .into_iter()
+        .chain(cfg!(target_os = "macos").then(|| media_apps_block(st)))
+        .collect(),
         Section::Popups => vec![Block::Group(
             Some("The island shows a pop-up for"),
             vec![
@@ -710,6 +749,7 @@ fn step_half_life(h: f32, d: i32) -> f32 {
 /// `Command::SaveSettings`, as the island's pages save them.
 pub fn apply(st: &mut AppState, key: Key, act: Act) {
     let theme = st.settings.theme;
+    let media_rows = if matches!(key, Key::MediaApp(_)) { media_app_rows(st) } else { Vec::new() };
     let s = &mut st.settings;
     let step = if let Act::Step(d) = act { d } else { 0 };
     match key {
@@ -756,6 +796,16 @@ pub fn apply(st: &mut AppState, key: Key, act: Act) {
         Key::HudVolume => s.hud_volume = !s.hud_volume,
         Key::HudPower => s.hud_power = !s.hud_power,
         Key::HudBluetooth => s.hud_bluetooth = !s.hud_bluetooth,
+        Key::MediaOnlyApps => s.media_only_apps = !s.media_only_apps,
+        Key::MediaApp(i) => {
+            let Some((id, _)) = media_rows.get(i as usize) else { return };
+            match s.media_apps.iter().position(|a| a.eq_ignore_ascii_case(id)) {
+                Some(at) => {
+                    s.media_apps.remove(at);
+                }
+                None => s.media_apps.push(id.clone()),
+            }
+        }
         Key::RememberPage => s.remember_page = !s.remember_page,
         Key::StartPage => {
             let pages = start_pages(st);

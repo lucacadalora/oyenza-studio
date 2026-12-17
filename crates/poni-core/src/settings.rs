@@ -98,6 +98,11 @@ pub struct Settings {
     pub hud_volume: bool,
     pub hud_power: bool,
     pub hud_bluetooth: bool,
+    /// Mac: what plays shows on the island only when it comes from one of
+    /// `media_apps` (bundle ids), so a film in a browser doesn't take the
+    /// island over. Off: every player shows, as before.
+    pub media_only_apps: bool,
+    pub media_apps: Vec<String>,
     pub sounds: bool,
     /// Page shown first when expanding ("media", "today", "health", "shelf", "tasks", "focus", "ai", "oyenza").
     pub start_page: String,
@@ -283,6 +288,8 @@ impl Default for Settings {
             hud_volume: true,
             hud_power: true,
             hud_bluetooth: true,
+            media_only_apps: false,
+            media_apps: MUSIC_APPS.iter().map(|(id, _)| id.to_string()).collect(),
             sounds: true,
             start_page: "media".into(),
             remember_page: true,
@@ -304,7 +311,16 @@ impl Default for Settings {
     }
 }
 
+/// Music players the Mac's "Only from these apps" lists from the start:
+/// (bundle id, name).
+pub const MUSIC_APPS: [(&str, &str); 3] = [("com.metrolist.desktop", "Metrolist"), ("com.spotify.client", "Spotify"), ("com.apple.Music", "Music")];
+
 impl Settings {
+    /// Whether what `app_id` plays shows on the island (`media_only_apps`).
+    pub fn media_app_allowed(&self, app_id: &str) -> bool {
+        !self.media_only_apps || self.media_apps.iter().any(|a| a.eq_ignore_ascii_case(app_id))
+    }
+
     /// Show over games needs the island on top of full-screen apps, so the
     /// two follow each other: turning the readout on picks Stay on top, and
     /// picking Hide afterwards turns the readout off. `before` is the state
@@ -415,6 +431,17 @@ impl Settings {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn media_filter_lets_only_listed_apps_through_when_on() {
+        let mut s = super::Settings::default();
+        assert!(s.media_app_allowed("com.google.Chrome"), "off by default: every player shows");
+        s.media_only_apps = true;
+        assert!(!s.media_app_allowed("com.google.Chrome"));
+        assert!(s.media_app_allowed("com.spotify.client"));
+        assert!(s.media_app_allowed("com.metrolist.desktop"));
+        assert!(s.media_app_allowed("com.apple.music"), "bundle ids compare without case");
+    }
+
     use super::*;
 
     #[test]
