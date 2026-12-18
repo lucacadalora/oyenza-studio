@@ -1,14 +1,14 @@
 {
   "repo": "lucacadalora/oyenza-studio",
-  "checked_at": "2026-12-17T21:31:52Z",
+  "checked_at": "2026-12-18T01:01:23Z",
   "since": "2026-10-24",
-  "downloads": 25749,
-  "github_count": 26092,
+  "downloads": 25757,
+  "github_count": 26100,
   "ci_count": 712,
-  "last_7_days": 507,
+  "last_7_days": 403,
   "latest": {
     "release": "v0.2.33",
-    "downloads": 2355
+    "downloads": 2356
   },
   "stars": 200,
   "forks": 54,
@@ -17,8 +17,8 @@
     {
       "release": "v0.2.33",
       "published": "2026-12-05T05:19:30Z",
-      "downloads": 2355,
-      "github_count": 2355,
+      "downloads": 2356,
+      "github_count": 2356,
       "ci_count": 0,
       "files": {
         "Oyen-Poni-Mac.dmg": 7,
@@ -26,7 +26,7 @@
         "Oyenza-Studio-0.2.33-mac.dmg": 259,
         "Oyenza-Studio-0.2.33-portable.zip": 241,
         "Oyenza-Studio-Mac.dmg": 91,
-        "Oyenza-Studio-Setup-0.2.33.exe": 1469,
+        "Oyenza-Studio-Setup-0.2.33.exe": 1470,
         "Oyenza-Studio-Setup.exe": 257
       }
     },
@@ -65,17 +65,17 @@
     {
       "release": "v0.2.30",
       "published": "2026-11-10T12:53:31Z",
-      "downloads": 3401,
-      "github_count": 3401,
+      "downloads": 3408,
+      "github_count": 3408,
       "ci_count": 0,
       "files": {
-        "Oyen-Poni-Mac.dmg": 25,
-        "Oyen-Poni-Setup.exe": 114,
-        "Oyenza-Studio-0.2.30-mac.dmg": 239,
-        "Oyenza-Studio-0.2.30-portable.zip": 444,
-        "Oyenza-Studio-Mac.dmg": 226,
-        "Oyenza-Studio-Setup-0.2.30.exe": 1470,
-        "Oyenza-Studio-Setup.exe": 883
+        "Oyen-Poni-Mac.dmg": 26,
+        "Oyen-Poni-Setup.exe": 115,
+        "Oyenza-Studio-0.2.30-mac.dmg": 240,
+        "Oyenza-Studio-0.2.30-portable.zip": 445,
+        "Oyenza-Studio-Mac.dmg": 227,
+        "Oyenza-Studio-Setup-0.2.30.exe": 1471,
+        "Oyenza-Studio-Setup.exe": 884
       }
     },
     {
@@ -1055,6 +1055,10 @@
     {
       "date": "2026-12-17",
       "downloads": 80
+    },
+    {
+      "date": "2026-12-18",
+      "downloads": 8
     }
   ]
 }
