@@ -66,6 +66,8 @@ extern "C" {
     fn AudioHardwareCreateAggregateDevice(desc: *const c_void, out: *mut u32) -> i32;
     fn AudioHardwareDestroyAggregateDevice(id: u32) -> i32;
     fn AudioObjectHasProperty(id: u32, addr: *const Addr) -> u8;
+    fn AudioObjectIsPropertySettable(id: u32, addr: *const Addr, settable: *mut u8) -> i32;
+    fn AudioObjectSetPropertyData(id: u32, addr: *const Addr, qual_size: u32, qual: *const c_void, size: u32, data: *const c_void) -> i32;
     fn AudioObjectAddPropertyListener(id: u32, addr: *const Addr, listener: Listener, client: *mut c_void) -> i32;
     fn AudioObjectRemovePropertyListener(id: u32, addr: *const Addr, listener: Listener, client: *mut c_void) -> i32;
 }
@@ -115,6 +117,97 @@ fn read(device: u32) -> Option<(f32, bool)> {
     };
     let muted = get(device, Addr { selector: MUTE, scope: SCOPE_OUTPUT, element: 0 }, 0u32).unwrap_or(0) != 0;
     Some((level.clamp(0.0, 1.0), muted))
+}
+
+/// A volume or mute key, for the system HUD's stand-in (`super::mediakeys`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Key {
+    Up,
+    Down,
+    Mute,
+}
+
+/// macOS's own steps: 16 to the full scale, 64 with Shift-Option held.
+pub const STEP: f32 = 1.0 / 16.0;
+pub const FINE_STEP: f32 = 1.0 / 64.0;
+
+fn settable(id: u32, addr: Addr) -> bool {
+    let mut ok = 0u8;
+    has(id, addr) && unsafe { AudioObjectIsPropertySettable(id, &addr, &mut ok) } == 0 && ok != 0
+}
+
+fn set<T: Copy>(id: u32, addr: Addr, v: T) -> bool {
+    let size = std::mem::size_of::<T>() as u32;
+    unsafe { AudioObjectSetPropertyData(id, &addr, 0, std::ptr::null(), size, &v as *const T as *const c_void) == 0 }
+}
+
+/// The next level from `cur` one step up or down, on the step's grid as
+/// macOS keeps it (a level set elsewhere, say 0.37, snaps to the grid).
+pub fn stepped(cur: f32, key: Key, step: f32) -> f32 {
+    let at = (cur / step).round();
+    let next = match key {
+        Key::Up => at + 1.0,
+        Key::Down => at - 1.0,
+        Key::Mute => at,
+    };
+    (next * step).clamp(0.0, 1.0)
+}
+
+/// The volume properties of `device` the app can set: its main volume, or
+/// else its channels'.
+fn volume_targets(device: u32) -> Vec<Addr> {
+    let main = Addr { selector: VOLUME, scope: SCOPE_OUTPUT, element: 0 };
+    if settable(device, main) {
+        return vec![main];
+    }
+    [1, 2].iter().map(|&e| Addr { selector: VOLUME, scope: SCOPE_OUTPUT, element: e }).filter(|&a| settable(device, a)).collect()
+}
+
+fn mute_addr() -> Addr {
+    Addr { selector: MUTE, scope: SCOPE_OUTPUT, element: 0 }
+}
+
+/// Whether `press(key)` can act on the default output now.
+pub fn can_set(key: Key) -> bool {
+    let Some(device) = default_device() else { return false };
+    match key {
+        Key::Mute => settable(device, mute_addr()),
+        Key::Up | Key::Down => !volume_targets(device).is_empty(),
+    }
+}
+
+/// Do what a volume key asks to the default output, as macOS would: a step
+/// up (unmuting), a step down, or mute on and off. Returns the new (level,
+/// muted), or None when the device has no volume the app can set (an HDMI
+/// or USB output that keeps its own): the key then goes on to macOS.
+pub fn press(key: Key, fine: bool) -> Option<(f32, bool)> {
+    let device = default_device()?;
+    let targets = volume_targets(device);
+    let mute = mute_addr();
+    let can_mute = settable(device, mute);
+    let (cur, muted) = read(device)?;
+    match key {
+        Key::Mute => {
+            if !can_mute {
+                return None;
+            }
+            set(device, mute, if muted { 0u32 } else { 1u32 });
+        }
+        Key::Up | Key::Down => {
+            if targets.is_empty() {
+                return None;
+            }
+            let level = stepped(cur, key, if fine { FINE_STEP } else { STEP });
+            for a in &targets {
+                set(device, *a, level);
+            }
+            // Up unmutes, as on macOS.
+            if can_mute && key == Key::Up && muted {
+                set(device, mute, 0u32);
+            }
+        }
+    }
+    read(device)
 }
 
 /// The current level, if there is an output device (for the smoke test).

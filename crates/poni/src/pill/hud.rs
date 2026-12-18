@@ -1,4 +1,5 @@
-//! The pop-ups (`Mode::Hud`): volume, charging, low battery and Bluetooth.
+//! The pop-ups (`Mode::Hud`): volume, brightness (the Mac's), charging, low
+//! battery and Bluetooth.
 //!
 //! Each is a capsule of the resting pill's height: a glyph in the left end,
 //! a label (or the volume's level bar) after it and the value or the battery
@@ -58,7 +59,7 @@ const MID_GAP: f32 = 16.0;
 
 pub fn geom(t: HudTag, st: &AppState) -> Option<Geom> {
     let w = match t {
-        HudTag::Volume => VOLUME_W,
+        HudTag::Volume | HudTag::Brightness => VOLUME_W,
         HudTag::Charging | HudTag::LowBattery => BATTERY_W,
         HudTag::Bluetooth => bluetooth_w(st),
     };
@@ -70,6 +71,11 @@ pub fn draw(ui: &mut Ui, st: &mut AppState, _t: HudTag, body: Rect) -> bool {
     let Some(hud) = st.hud.clone() else { return true };
     match hud.kind {
         HudKind::Volume { level, muted } => volume(ui, st, body, level, muted),
+        HudKind::Brightness { level } => {
+            let cy = body.center().y;
+            crate::activities::sun(ui, Rect::new(body.x + GLYPH_X, cy - GLYPH / 2.0, GLYPH, GLYPH), palette::TEXT);
+            level_row(ui, st, body, level, &format!("{}%", (level * 100.0).round() as i32));
+        }
         HudKind::Charging { percent, plugged } => {
             let (icon, color, label) = if plugged { (Icon::Bolt, palette::GREEN, "Charging") } else { (Icon::Battery, palette::TEXT, "On battery") };
             power(ui, body, icon, color, label, percent, plugged);
@@ -105,14 +111,20 @@ fn volume(ui: &mut Ui, st: &mut AppState, body: Rect, level: f32, muted: bool) {
         Some(2)
     };
     speaker(ui, Rect::new(body.x + GLYPH_X, cy - GLYPH / 2.0, GLYPH, GLYPH), waves, palette::TEXT);
+    let value = if muted { "Muted".to_string() } else { format!("{}%", (level * 100.0).round() as i32) };
+    level_row(ui, st, body, if muted { 0.0 } else { level }, &value);
+}
 
+/// The level bar after the glyph, gliding to `target`, and `value` at the
+/// right end: the volume's and the brightness's pop-ups.
+fn level_row(ui: &mut Ui, st: &mut AppState, body: Rect, target: f32, value: &str) {
+    let cy = body.center().y;
     let vs = value_style();
     // The bar keeps one length for "100%" and "Muted".
     let slot = ui.c.measure("100%", &vs, 200.0).0.max(ui.c.measure("Muted", &vs, 200.0).0);
     let right = body.right() - VALUE_INSET;
     let (x0, x1) = (body.x + TRACK_X, right - slot - VALUE_GAP);
     // The bar glides to new levels; the number is exact immediately (Classic's glide).
-    let target = if muted { 0.0 } else { level };
     let cur = st.ui.hud_level;
     let shown = if (cur - target).abs() > 0.002 {
         ui.request_anim();
@@ -129,8 +141,7 @@ fn volume(ui: &mut Ui, st: &mut AppState, body: Rect, level: f32, muted: bool) {
             ui.c.fill_rrect(Rect::new(bar.x, bar.y, (bar.w * shown).max(TRACK_H), bar.h), TRACK_H / 2.0, FILL);
         }
     }
-    let value = if muted { "Muted".to_string() } else { format!("{}%", (level * 100.0).round() as i32) };
-    ui.c.text(&value, Rect::new(right - slot - 4.0, body.y, slot + 4.0, body.h), &vs.right());
+    ui.c.text(value, Rect::new(right - slot - 4.0, body.y, slot + 4.0, body.h), &vs.right());
 }
 
 /// A filled speaker in a 16-unit box with `waves` sound waves, or a cross
@@ -293,7 +304,7 @@ mod tests {
     #[test]
     fn every_pop_up_is_a_capsule_as_tall_as_the_resting_pill() {
         let st = with_device("Sound Buds", Some(80));
-        for t in [HudTag::Volume, HudTag::Charging, HudTag::LowBattery, HudTag::Bluetooth] {
+        for t in [HudTag::Volume, HudTag::Charging, HudTag::LowBattery, HudTag::Bluetooth, HudTag::Brightness] {
             let g = geom(t, &st).unwrap();
             assert_eq!((g.h, g.r), (32.0, 16.0), "{t:?}");
         }

@@ -122,6 +122,8 @@ pub enum HudKind {
     Charging { percent: u8, plugged: bool },
     Bluetooth { name: String, connected: bool, battery: Option<u8>, audio: bool },
     LowBattery { percent: u8 },
+    /// The built-in display's brightness (0..=1), from the Mac's brightness keys.
+    Brightness { level: f32 },
 }
 
 #[derive(Clone, Debug, PartialEq)]

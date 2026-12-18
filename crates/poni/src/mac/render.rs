@@ -106,6 +106,7 @@ enum Scene {
     Media,
     FocusNotice,
     VolumeHud,
+    BrightnessHud,
     ChargingHud,
     LowBatteryHud,
     Page(PageKind),
@@ -262,7 +263,7 @@ impl Rest {
     }
 }
 
-const SCENES: [Scene; 19] = [
+const SCENES: [Scene; 20] = [
     Scene::IdleClock,
     Scene::IdleEyes,
     Scene::Hover,
@@ -284,6 +285,8 @@ const SCENES: [Scene; 19] = [
     Scene::LowBatteryHud,
     Scene::ShelfItems,
     Scene::ShelfPhone,
+    // The Mac's brightness keys' pop-up.
+    Scene::BrightnessHud,
 ];
 
 /// The System page's modules (after the scenes above, so their numbers stay).
@@ -402,6 +405,7 @@ impl Scene {
             Scene::Media => "media-activity".into(),
             Scene::FocusNotice => "focus-notice".into(),
             Scene::VolumeHud => "volume-hud".into(),
+            Scene::BrightnessHud => "brightness-hud".into(),
             Scene::ChargingHud => "charging-hud".into(),
             Scene::LowBatteryHud => "low-battery-hud".into(),
             Scene::ShelfItems => "page-shelf-items".into(),
@@ -1239,6 +1243,11 @@ fn render_scene(gfx: &mut Gfx, scene: Scene, theme: Theme, notch: Option<Notch>,
             st.hud = Some(Hud { kind: HudKind::Volume { level: 0.64, muted: false }, until: NOW_MONO + 30.0 });
             st.ui.hud_level = 0.64;
             Mode::Hud(activities::HudTag::Volume)
+        }
+        Scene::BrightnessHud => {
+            st.hud = Some(Hud { kind: HudKind::Brightness { level: 0.75 }, until: NOW_MONO + 30.0 });
+            st.ui.hud_level = 0.75;
+            Mode::Hud(activities::HudTag::Brightness)
         }
         Scene::ChargingHud => {
             st.hud = Some(Hud { kind: HudKind::Charging { percent: 76, plugged: true }, until: NOW_MONO + 30.0 });

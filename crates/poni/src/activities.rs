@@ -45,6 +45,7 @@ pub enum HudTag {
     Charging,
     Bluetooth,
     LowBattery,
+    Brightness,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -146,6 +147,7 @@ fn hud_tag(k: &HudKind) -> HudTag {
         HudKind::Charging { .. } => HudTag::Charging,
         HudKind::Bluetooth { .. } => HudTag::Bluetooth,
         HudKind::LowBattery { .. } => HudTag::LowBattery,
+        HudKind::Brightness { .. } => HudTag::Brightness,
     }
 }
 
@@ -310,7 +312,7 @@ pub fn geom(m: &Mode, st: &AppState) -> Geom {
         Mode::Activity(Activity::Recording) => Geom::new(recording_w(st), 32.0, 15.0),
         Mode::Activity(Activity::Download) => Geom::new(if download_many(st) { DOWNLOAD_MANY_W } else { DOWNLOAD_W }, 32.0, 15.0),
         Mode::Activity(Activity::Notes) => Geom::new(notes_w(st), 32.0, 15.0),
-        Mode::Hud(HudTag::Volume) => Geom::new(316.0, 40.0, 19.0),
+        Mode::Hud(HudTag::Volume) | Mode::Hud(HudTag::Brightness) => Geom::new(316.0, 40.0, 19.0),
         Mode::Hud(HudTag::Charging) | Mode::Hud(HudTag::LowBattery) => Geom::new(300.0, 40.0, 19.0),
         Mode::Hud(HudTag::Bluetooth) => Geom::new(336.0, 46.0, 22.0),
         Mode::Notice => Geom::new(372.0, 52.0, 24.0),
@@ -858,29 +860,12 @@ fn draw_hud(ui: &mut Ui, st: &mut AppState, body: Rect) {
                 Icon::Volume
             };
             ui.c.icon(icon, icon_r, palette::TEXT);
-            // The bar stops 62 DIPs short so "100%" and "Muted" keep a gap.
-            let bar = Rect::new(body.x + 48.0, cy - 3.0, body.w - 48.0 - 62.0, 6.0);
-            // The bar glides to new levels; the number is exact immediately.
-            let target = if muted { 0.0 } else { level };
-            let cur = st.ui.hud_level;
-            let shown = if (cur - target).abs() > 0.002 {
-                ui.request_anim();
-                cur + (target - cur) * 0.32
-            } else {
-                target
-            };
-            st.ui.hud_level = shown;
-            ui.c.fill_rrect(bar, 3.0, palette::TRACK);
-            if shown > 0.0 {
-                // Classic fills the level in white; a look with its own accent (Oyen's) in it.
-                let level = match ui.c.look().accent {
-                    Some(a) => a,
-                    None => Color::white(0.95),
-                };
-                ui.c.fill_rrect(Rect::new(bar.x, bar.y, (bar.w * shown).max(6.0), bar.h), 3.0, level);
-            }
             let pct = if muted { "Muted".to_string() } else { format!("{}%", (level * 100.0).round() as i32) };
-            ui.c.text(&pct, Rect::new(body.right() - HUD_PAD - 48.0, body.y, 48.0, body.h), &label_st.tabular().right());
+            hud_level_bar(ui, st, body, if muted { 0.0 } else { level }, &pct);
+        }
+        HudKind::Brightness { level } => {
+            sun(ui, Rect::from_center(icon_r.center(), 18.0, 18.0), palette::TEXT);
+            hud_level_bar(ui, st, body, level, &format!("{}%", (level * 100.0).round() as i32));
         }
         HudKind::Charging { percent, plugged } => {
             let (icon, color, label) = if plugged { (Icon::Bolt, palette::GREEN, "Charging") } else { (Icon::Battery, palette::TEXT, "On battery") };
@@ -911,6 +896,45 @@ fn draw_hud(ui: &mut Ui, st: &mut AppState, body: Rect) {
                 &TextStyle::footnote().color(palette::TEXT_DIM),
             );
         }
+    }
+}
+
+/// Classic's level bar from 48 DIPs in, gliding to `target`, and its value on the right.
+fn hud_level_bar(ui: &mut Ui, st: &mut AppState, body: Rect, target: f32, value: &str) {
+    let cy = body.center().y;
+    // The bar stops 62 DIPs short so "100%" and "Muted" keep a gap.
+    let bar = Rect::new(body.x + 48.0, cy - 3.0, body.w - 48.0 - 62.0, 6.0);
+    // The bar glides to new levels; the number is exact immediately.
+    let cur = st.ui.hud_level;
+    let shown = if (cur - target).abs() > 0.002 {
+        ui.request_anim();
+        cur + (target - cur) * 0.32
+    } else {
+        target
+    };
+    st.ui.hud_level = shown;
+    ui.c.fill_rrect(bar, 3.0, palette::TRACK);
+    if shown > 0.0 {
+        // Classic fills the level in white; a look with its own accent (Oyen's) in it.
+        let fill = match ui.c.look().accent {
+            Some(a) => a,
+            None => Color::white(0.95),
+        };
+        ui.c.fill_rrect(Rect::new(bar.x, bar.y, (bar.w * shown).max(6.0), bar.h), 3.0, fill);
+    }
+    let label_st = TextStyle::body().weight(Weight::Semibold);
+    ui.c.text(value, Rect::new(body.right() - HUD_PAD - 48.0, body.y, 48.0, body.h), &label_st.tabular().right());
+}
+
+/// A sun in a 16-unit box `r`: a disc and eight rays (the brightness pop-up's glyph).
+pub fn sun(ui: &mut Ui, r: Rect, color: Color) {
+    let s = r.w / 16.0;
+    let c = r.center();
+    ui.c.fill_circle(c, 3.4 * s, color);
+    for i in 0..8 {
+        let a = i as f32 * std::f32::consts::FRAC_PI_4;
+        let (dx, dy) = (a.cos(), a.sin());
+        ui.c.line(Point::new(c.x + dx * 5.4 * s, c.y + dy * 5.4 * s), Point::new(c.x + dx * 7.2 * s, c.y + dy * 7.2 * s), color, 1.5 * s);
     }
 }
 

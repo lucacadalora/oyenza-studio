@@ -293,6 +293,8 @@ pub enum Key {
     HudVolume,
     HudPower,
     HudBluetooth,
+    ReplaceVolumeHud,
+    ReplaceBrightnessHud,
     RememberPage,
     StartPage,
     Tab(PageKind),
@@ -517,14 +519,28 @@ pub fn blocks(section: Section, st: &AppState) -> Vec<Block> {
             ),
             Block::Group(Some("Closed island"), vec![switch(Key::MediaActivity, "Show what's playing", Some("The song and its cover on the closed island"), s.show_media_activity)]),
         ],
-        Section::Popups => vec![Block::Group(
-            Some("The island shows a pop-up for"),
-            vec![
-                switch(Key::HudVolume, "Volume", Some("When you change the volume or mute"), s.hud_volume),
-                switch(Key::HudPower, "Charger and battery", Some("When you plug in, unplug or run low"), s.hud_power),
-                switch(Key::HudBluetooth, "Bluetooth", Some("When headphones and other devices connect"), s.hud_bluetooth),
-            ],
-        )],
+        Section::Popups => {
+            let mut blocks = vec![Block::Group(
+                Some("The island shows a pop-up for"),
+                vec![
+                    switch(Key::HudVolume, "Volume", Some("When you change the volume or mute"), s.hud_volume),
+                    switch(Key::HudPower, "Charger and battery", Some("When you plug in, unplug or run low"), s.hud_power),
+                    switch(Key::HudBluetooth, "Bluetooth", Some("When headphones and other devices connect"), s.hud_bluetooth),
+                ],
+            )];
+            // The Mac's volume and brightness keys, in place of macOS's pop-ups.
+            if cfg!(target_os = "macos") {
+                blocks.push(Block::Group(
+                    Some("Instead of macOS's own"),
+                    vec![
+                        switch(Key::ReplaceVolumeHud, "Replace system volume HUD", Some("The volume keys show the island's pop-up"), s.replace_volume_hud),
+                        switch(Key::ReplaceBrightnessHud, "Replace system brightness HUD", Some("The brightness keys, on the built-in display"), s.replace_brightness_hud),
+                    ],
+                ));
+                blocks.push(Block::Note("These need Accessibility access: macOS asks when you turn one on."));
+            }
+            blocks
+        }
         Section::Tabs => {
             let pages = start_pages(st);
             let start = PageKind::from_key(&s.start_page);
@@ -756,6 +772,8 @@ pub fn apply(st: &mut AppState, key: Key, act: Act) {
         Key::HudVolume => s.hud_volume = !s.hud_volume,
         Key::HudPower => s.hud_power = !s.hud_power,
         Key::HudBluetooth => s.hud_bluetooth = !s.hud_bluetooth,
+        Key::ReplaceVolumeHud => s.replace_volume_hud = !s.replace_volume_hud,
+        Key::ReplaceBrightnessHud => s.replace_brightness_hud = !s.replace_brightness_hud,
         Key::RememberPage => s.remember_page = !s.remember_page,
         Key::StartPage => {
             let pages = start_pages(st);
