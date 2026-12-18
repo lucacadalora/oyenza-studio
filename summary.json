@@ -1,14 +1,14 @@
 {
   "repo": "lucacadalora/oyenza-studio",
-  "checked_at": "2026-12-18T07:19:33Z",
+  "checked_at": "2026-12-18T14:26:54Z",
   "since": "2026-10-24",
-  "downloads": 25772,
-  "github_count": 26115,
+  "downloads": 25797,
+  "github_count": 26140,
   "ci_count": 712,
-  "last_7_days": 418,
+  "last_7_days": 443,
   "latest": {
     "release": "v0.2.33",
-    "downloads": 2371
+    "downloads": 2394
   },
   "stars": 200,
   "forks": 54,
@@ -17,17 +17,17 @@
     {
       "release": "v0.2.33",
       "published": "2026-12-05T05:19:30Z",
-      "downloads": 2371,
-      "github_count": 2371,
+      "downloads": 2394,
+      "github_count": 2394,
       "ci_count": 0,
       "files": {
         "Oyen-Poni-Mac.dmg": 7,
-        "Oyen-Poni-Setup.exe": 31,
-        "Oyenza-Studio-0.2.33-mac.dmg": 259,
-        "Oyenza-Studio-0.2.33-portable.zip": 241,
-        "Oyenza-Studio-Mac.dmg": 94,
-        "Oyenza-Studio-Setup-0.2.33.exe": 1477,
-        "Oyenza-Studio-Setup.exe": 262
+        "Oyen-Poni-Setup.exe": 33,
+        "Oyenza-Studio-0.2.33-mac.dmg": 260,
+        "Oyenza-Studio-0.2.33-portable.zip": 242,
+        "Oyenza-Studio-Mac.dmg": 95,
+        "Oyenza-Studio-Setup-0.2.33.exe": 1485,
+        "Oyenza-Studio-Setup.exe": 272
       }
     },
     {
@@ -65,8 +65,8 @@
     {
       "release": "v0.2.30",
       "published": "2026-11-10T12:53:31Z",
-      "downloads": 3408,
-      "github_count": 3408,
+      "downloads": 3409,
+      "github_count": 3409,
       "ci_count": 0,
       "files": {
         "Oyen-Poni-Mac.dmg": 26,
@@ -74,7 +74,7 @@
         "Oyenza-Studio-0.2.30-mac.dmg": 240,
         "Oyenza-Studio-0.2.30-portable.zip": 445,
         "Oyenza-Studio-Mac.dmg": 227,
-        "Oyenza-Studio-Setup-0.2.30.exe": 1471,
+        "Oyenza-Studio-Setup-0.2.30.exe": 1472,
         "Oyenza-Studio-Setup.exe": 884
       }
     },
@@ -815,12 +815,12 @@
     {
       "release": "v0.1.1",
       "published": "2026-10-24T05:54:33Z",
-      "downloads": 319,
-      "github_count": 1031,
+      "downloads": 320,
+      "github_count": 1032,
       "ci_count": 712,
       "files": {
         "Poni-0.1.1-portable.zip": 2,
-        "Poni-Setup-0.1.1.exe": 317
+        "Poni-Setup-0.1.1.exe": 318
       }
     },
     {
@@ -1058,7 +1058,7 @@
     },
     {
       "date": "2026-12-18",
-      "downloads": 23
+      "downloads": 48
     }
   ]
 }
