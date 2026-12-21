@@ -1051,6 +1051,12 @@ impl App {
             }
         }
         self.st.pomodoro.cfg = self.st.settings.pomodoro.clone();
+        // Which players show changed: what plays now moves in or out of sight.
+        if (before.media_only_apps, &before.media_apps) != (self.st.settings.media_only_apps, &self.st.settings.media_apps) {
+            if let Some(s) = self.st.media.clone().or_else(|| self.st.media_hidden.clone()) {
+                self.on_event(AppEvent::Media(Some(s)));
+            }
+        }
         if before.expanded_width != self.st.settings.expanded_width {
             self.layout_surface();
         }
@@ -1685,6 +1691,21 @@ impl App {
         let unseen = matches!(ev, AppEvent::Download { line: poni_core::ytdlp::Line::Progress { .. }, .. }) && (self.away.0 || self.away.1);
         match ev {
             AppEvent::Media(session) => {
+                // A player the Music settings leave out: kept aside, the island shows nothing.
+                let session = match session {
+                    Some(s) if !self.st.settings.media_app_allowed(&s.app_id) => {
+                        let first = self.st.media_hidden.as_ref().is_none_or(|h| h.app_id != s.app_id);
+                        if first {
+                            pinfo!("media: {} left out by the Music settings", s.app_id);
+                        }
+                        self.st.media_hidden = Some(s);
+                        None
+                    }
+                    other => {
+                        self.st.media_hidden = None;
+                        other
+                    }
+                };
                 let prev_key = self.st.media.as_ref().map(|m| m.track_key.clone());
                 match session {
                     Some(mut s) => {
@@ -1716,14 +1737,14 @@ impl App {
                 }
             }
             AppEvent::MediaTimeline { track_key, timeline } => {
-                if let Some(m) = self.st.media.as_mut() {
+                if let Some(m) = self.st.media.as_mut().or(self.st.media_hidden.as_mut()) {
                     if m.track_key == track_key {
                         m.timeline = timeline;
                     }
                 }
             }
             AppEvent::MediaArt { track_key, art } => {
-                if let Some(m) = self.st.media.as_mut() {
+                if let Some(m) = self.st.media.as_mut().or(self.st.media_hidden.as_mut()) {
                     if m.track_key == track_key {
                         m.art_color = art.as_ref().map(|a| a.accent_color());
                         m.art = art;

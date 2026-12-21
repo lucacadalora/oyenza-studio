@@ -773,6 +773,9 @@ pub struct AppState {
     pub local: LocalDateTime,
     pub unix: i64,
     pub media: Option<MediaSession>,
+    /// What plays from an app the Mac's Music settings leave out (kept, so
+    /// it shows at once if its app is let through).
+    pub media_hidden: Option<MediaSession>,
     pub lyrics: LyricsState,
     pub pomodoro: Pomodoro,
     pub volume: VolumeState,
@@ -894,6 +897,7 @@ impl AppState {
             local: LocalDateTime::default(),
             unix: 0,
             media: None,
+            media_hidden: None,
             lyrics: LyricsState::default(),
             pomodoro,
             volume: VolumeState::default(),
