@@ -78,6 +78,9 @@ pub mod update;
 // And the Stocks page's prices from oyenza.trade.
 #[path = "../services/stocks.rs"]
 pub mod stocks;
+// And the Speedtest page's test worker.
+#[path = "../services/speedtest.rs"]
+pub mod speedtest;
 // And the AI tab's worker (`studio_usage` does the reading).
 #[path = "../services/usage.rs"]
 pub mod usage;

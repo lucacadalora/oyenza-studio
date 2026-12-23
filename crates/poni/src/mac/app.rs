@@ -532,6 +532,9 @@ pub struct App {
     notes_started: poni_core::datetime::LocalDateTime,
     /// The Stocks page's prices: started the first time the page opens.
     stocks: Option<services::stocks::StocksService>,
+    /// The Speedtest page's test worker: started the first time a test is
+    /// asked for, asleep until then and after each test.
+    speedtest: Option<services::speedtest::SpeedtestService>,
     /// The Stocks page was on screen at the last look (`set_stocks_watch`).
     stocks_open: bool,
     /// The AI tab's worker: started the first time the tab opens or its
@@ -698,6 +701,7 @@ impl App {
             notes_take: None,
             notes_started: Default::default(),
             stocks: None,
+            speedtest: None,
             stocks_open: false,
             usage: None,
             usage_watch: services::usage::Watch::default(),
@@ -1864,6 +1868,10 @@ impl App {
             AppEvent::Located(found) => self.on_located(found),
             AppEvent::Cities { file, got } => pages::prayer::cities_came(&mut self.st, file, got),
             AppEvent::Stocks(ev) => self.st.stocks.apply(ev, self.st.unix),
+            AppEvent::Speedtest(ev) => {
+                self.st.speedtest.apply(ev, self.st.unix);
+                self.request_frame();
+            }
             AppEvent::Usage(ev) => self.on_usage(ev),
             AppEvent::AdzanEnded => self.adzan_ended(),
             AppEvent::Log(s) => pinfo!("{s}"),
@@ -3035,6 +3043,7 @@ impl App {
                 Command::Oyenza(c) => self.oyenza(c),
                 Command::GetCities(file) => services::cities::fetch(file, self.sink.clone()),
                 Command::Download(c) => self.download_cmd(c),
+                Command::Speedtest(c) => self.speedtest_cmd(c),
                 // Notifications is a Windows add-on: a Mac can't read other apps' notifications.
                 Command::Notify(_) => {}
                 Command::OpenSettings => self.show_settings(),
@@ -3155,6 +3164,30 @@ impl App {
         if on != self.oyenza_watch {
             self.oyenza_watch = on;
             self.tell_oyenza_activity();
+        }
+    }
+
+    /// The Speedtest page's Go/Cancel (`services::speedtest`): the worker
+    /// starts the first time a test is asked for.
+    fn speedtest_cmd(&mut self, c: crate::commands::SpeedtestCmd) {
+        use crate::commands::SpeedtestCmd;
+        match c {
+            SpeedtestCmd::Start => {
+                if self.speedtest.is_none() {
+                    match services::speedtest::SpeedtestService::start(self.sink.clone()) {
+                        Ok(s) => self.speedtest = Some(s),
+                        Err(e) => pwarn!("service speedtest: unavailable ({e})"),
+                    }
+                }
+                if let Some(s) = &self.speedtest {
+                    s.run();
+                }
+            }
+            SpeedtestCmd::Cancel => {
+                if let Some(s) = &self.speedtest {
+                    s.cancel();
+                }
+            }
         }
     }
 
@@ -3665,6 +3698,13 @@ impl App {
         }
         self.ielts_tick();
         self.notes_tick();
+        // A speed test runs only while its page is on screen: leaving it
+        // (or the island closing) stops the test at its next ask.
+        if self.st.speedtest.running && self.mode != Mode::Expanded(PageKind::Speedtest) {
+            if let Some(s) = &self.speedtest {
+                s.cancel();
+            }
+        }
         self.check_recorder_alive(false);
         // Prayer times, System, Health, Stocks, Screen recorder, AI usage, IELTS
         // or Downloader switched off: its tab is gone.
@@ -3673,6 +3713,7 @@ impl App {
             PageKind::System => !self.st.system_on(),
             PageKind::Health => !self.st.health_on(),
             PageKind::Stocks => !self.st.stocks_on(),
+            PageKind::Speedtest => !self.st.speed_on(),
             PageKind::Caffeine => !self.st.caffeine_on(),
             PageKind::Record => !self.st.record_on(),
             PageKind::Ielts => !self.st.ielts_on(),

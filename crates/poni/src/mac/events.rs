@@ -147,6 +147,8 @@ pub enum AppEvent {
     Cities { file: String, got: Result<poni_core::prayer::World, String> },
     /// The Stocks page's prices, names and years (`services::stocks`).
     Stocks(crate::services::stocks::StocksEvent),
+    /// The Speedtest page's test (`services::speedtest`).
+    Speedtest(crate::services::speedtest::SpeedtestEvent),
     /// The AI tab's readings, typed keys, inference.oyenza.com's link and
     /// heads-up notices (`services::usage`).
     Usage(crate::services::usage::UsageEvent),

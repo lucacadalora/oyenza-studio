@@ -36,6 +36,7 @@ mod romanize_compare;
 pub mod secret;
 pub mod sound;
 pub mod notifications;
+pub mod speedtest;
 pub mod stocks;
 pub mod sysmon;
 pub mod sysstats;
@@ -62,6 +63,8 @@ pub struct Services {
     addons: Option<addons::AddonService>,
     /// Started the first time the Stocks page opens ([`Services::stocks_watch`]).
     stocks: std::cell::OnceCell<Option<stocks::StocksService>>,
+    /// Started the first time a speed test is asked for ([`Services::speedtest_run`]).
+    speedtest: std::cell::OnceCell<Option<speedtest::SpeedtestService>>,
     /// Started at the first download ([`Services::download`]).
     downloader: std::cell::OnceCell<Option<downloader::DownloaderService>>,
     /// Started the first time the AI tab opens or its notices are on
@@ -106,7 +109,7 @@ impl Services {
             .map(|a| a.id)
             .collect();
         let addons = started("add-ons", addons::AddonService::start(sink.clone(), on));
-        Self { media, lyrics, _audio: audio, _bluetooth: bluetooth, fullscreen, oyenza, pairdrop, addons, stocks: std::cell::OnceCell::new(), usage: std::cell::OnceCell::new(), downloader: std::cell::OnceCell::new(), sink: sink.clone() }
+        Self { media, lyrics, _audio: audio, _bluetooth: bluetooth, fullscreen, oyenza, pairdrop, addons, stocks: std::cell::OnceCell::new(), speedtest: std::cell::OnceCell::new(), usage: std::cell::OnceCell::new(), downloader: std::cell::OnceCell::new(), sink: sink.clone() }
     }
 
     pub fn stop(self, _helper: HWND) {
@@ -129,6 +132,22 @@ impl Services {
         }
         if let Some(s) = self.stocks.get_or_init(|| started("stocks", stocks::StocksService::start(self.sink.clone()))) {
             s.set_watch(w);
+        }
+    }
+
+    /// Run a speed test now (the Speedtest page's Go). The thread starts
+    /// here, the first time; it sleeps until asked and after each test.
+    pub fn speedtest_run(&self) {
+        if let Some(s) = self.speedtest.get_or_init(|| started("speedtest", speedtest::SpeedtestService::start(self.sink.clone()))) {
+            s.run();
+        }
+    }
+
+    /// Stop the test under way (Cancel, or the page left). Never starts
+    /// the thread just to stop it.
+    pub fn speedtest_cancel(&self) {
+        if let Some(Some(s)) = self.speedtest.get() {
+            s.cancel();
         }
     }
 

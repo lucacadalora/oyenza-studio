@@ -2033,6 +2033,17 @@ impl App {
         }
     }
 
+    /// The Speedtest page's Go/Cancel (`services::speedtest`).
+    fn speedtest_cmd(&self, c: crate::commands::SpeedtestCmd) {
+        use crate::commands::SpeedtestCmd;
+        if let Some(s) = self.services.as_ref() {
+            match c {
+                SpeedtestCmd::Start => s.speedtest_run(),
+                SpeedtestCmd::Cancel => s.speedtest_cancel(),
+            }
+        }
+    }
+
     fn oyenza(&self, c: OyenzaCmd) {
         if let Some(s) = self.services.as_ref() {
             s.oyenza(c);
@@ -2754,6 +2765,10 @@ impl App {
             AppEvent::Located(found) => self.on_located(found),
             AppEvent::Cities { file, got } => pages::prayer::cities_came(&mut self.st, file, got),
             AppEvent::Stocks(ev) => self.st.stocks.apply(ev, self.st.unix),
+            AppEvent::Speedtest(ev) => {
+                self.st.speedtest.apply(ev, self.st.unix);
+                self.request_frame();
+            }
             AppEvent::Notify(ev) => self.on_notify(ev),
             AppEvent::Usage(ev) => self.on_usage(ev),
             AppEvent::AdzanEnded => self.adzan_ended(),
@@ -3624,12 +3639,20 @@ impl App {
         self.ielts_tick();
         self.notes_tick();
         self.script_tick();
+        // A speed test runs only while its page is on screen: leaving it
+        // (or the island closing) stops the test at its next ask.
+        if self.st.speedtest.running && (self.st.page != PageKind::Speedtest || self.mode != Mode::Expanded(PageKind::Speedtest)) {
+            if let Some(s) = self.services.as_ref() {
+                s.speedtest_cancel();
+            }
+        }
         // Prayer times, System, Health, Stocks, AI usage, IELTS or Downloader switched off: its tab is gone.
         let gone = match self.st.page {
             PageKind::Prayer => !self.st.prayer_on(),
             PageKind::System => !self.st.system_on(),
             PageKind::Health => !self.st.health_on(),
             PageKind::Stocks => !self.st.stocks_on(),
+            PageKind::Speedtest => !self.st.speed_on(),
             PageKind::Caffeine => !self.st.caffeine_on(),
             PageKind::Downloads => !self.st.downloader_on(),
             PageKind::Notifications => !self.st.notifications_on(),
@@ -4951,6 +4974,7 @@ impl App {
                     }
                 }
                 Command::Download(c) => self.download_cmd(c),
+                Command::Speedtest(c) => self.speedtest_cmd(c),
                 Command::Notify(c) => self.notify_cmd(c),
             }
         }

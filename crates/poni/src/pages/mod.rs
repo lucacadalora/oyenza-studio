@@ -26,6 +26,7 @@ pub mod record;
 pub mod script;
 pub mod settings;
 pub mod shelf;
+pub mod speedtest;
 pub mod stocks;
 pub mod system;
 pub mod tasks;
@@ -81,6 +82,9 @@ pub enum PageKind {
     Notes,
     /// The System add-on's page, while it is on ([`tabs`]).
     System,
+    /// The Speedtest add-on's page, while it is on ([`tabs`]): on-demand
+    /// ping and download/upload speeds, beside System's live network.
+    Speedtest,
     /// The teleprompter: a script read under the webcam.
     Script,
     /// Screen recording with Oyenza Studio Recorder, while its add-on is on
@@ -107,7 +111,7 @@ pub enum PageKind {
 impl PageKind {
     /// The tab row's order: the island's own pages, Oyenza, then the
     /// add-ons' pages and the "+".
-    pub const ALL: [PageKind; 20] = [
+    pub const ALL: [PageKind; 21] = [
         PageKind::Media,
         PageKind::Today,
         PageKind::Shelf,
@@ -119,6 +123,7 @@ impl PageKind {
         PageKind::Ielts,
         PageKind::Notes,
         PageKind::System,
+        PageKind::Speedtest,
         PageKind::Script,
         PageKind::Record,
         PageKind::Prayer,
@@ -142,6 +147,7 @@ impl PageKind {
             PageKind::Tasks => "tasks",
             PageKind::Today => "today",
             PageKind::System => "system",
+            PageKind::Speedtest => "speedtest",
             PageKind::Script => "script",
             PageKind::Record => "record",
             PageKind::Oyenza => "oyenza",
@@ -173,6 +179,7 @@ impl PageKind {
             PageKind::Tasks => "Tasks",
             PageKind::Today => "Today",
             PageKind::System => "System",
+            PageKind::Speedtest => "Speedtest",
             PageKind::Script => "Script",
             PageKind::Record => "Record",
             PageKind::Oyenza => "Oyenza",
@@ -198,6 +205,7 @@ impl PageKind {
             PageKind::Tasks => Icon::ListChecks,
             PageKind::Today => Icon::Calendar,
             PageKind::System => Icon::Gauge,
+            PageKind::Speedtest => Icon::Speedtest,
             PageKind::Script => Icon::Script,
             PageKind::Record => Icon::Recorder,
             PageKind::Oyenza => Icon::Wallet,
@@ -278,6 +286,7 @@ fn row(st: &AppState, open: Option<PageKind>) -> Vec<PageKind> {
             PageKind::Notes => st.notes_on(),
             PageKind::Ai => st.ai_usage_on(),
             PageKind::System => st.system_on(),
+            PageKind::Speedtest => st.speed_on(),
             PageKind::Prayer => st.prayer_on(),
             PageKind::Script => st.script_on(),
             PageKind::Stocks => st.stocks_on(),
@@ -311,6 +320,7 @@ pub fn content_height(p: PageKind, st: &AppState) -> f32 {
         PageKind::Tasks => tasks::height(st),
         PageKind::Today => today::height(st),
         PageKind::System => system::height(st),
+        PageKind::Speedtest => speedtest::height(st),
         PageKind::Script => script::height(st),
         PageKind::Record => record::height(st),
         PageKind::Oyenza => oyenza::height(st),
@@ -454,6 +464,7 @@ pub(crate) fn draw_page(ui: &mut Ui, st: &mut AppState, area: Rect, page: PageKi
         PageKind::Tasks => tasks::draw(ui, st, area),
         PageKind::Today => today::draw(ui, st, area),
         PageKind::System => system::draw(ui, st, area),
+        PageKind::Speedtest => speedtest::draw(ui, st, area),
         PageKind::Script => script::draw(ui, st, area),
         PageKind::Record => record::draw(ui, st, area),
         PageKind::Oyenza => oyenza::draw(ui, st, area),
@@ -902,6 +913,24 @@ mod tests {
             settings.set_addon(addon.id, true);
             assert_eq!(AppState::new(settings, store).page, page);
         }
+    }
+
+    #[test]
+    fn speedtest_has_a_tab_only_while_its_add_on_is_on() {
+        let (page, addon) = (PageKind::Speedtest, poni_core::addons::SPEEDTEST);
+        let mut st = state();
+        assert!(!tabs(&st).contains(&page), "{} is off for everyone until switched on", addon.id);
+        st.settings.set_addon(addon.id, true);
+        st.addons.insert(addon.id, poni_core::addons::Status::Ready);
+        assert!(tabs(&st).contains(&page));
+        assert_eq!(PageKind::from_key("speedtest"), page);
+        assert!(content_height(page, &st) <= content_height(PageKind::System, &st));
+        // An island last open on its page opens on the first tab while it's off.
+        let store = Store { last_page: page.key().into(), ..Store::default() };
+        let mut settings = Settings { remember_page: true, ..Settings::default() };
+        assert_eq!(AppState::new(settings.clone(), store.clone()).page, PageKind::ALL[0]);
+        settings.set_addon(addon.id, true);
+        assert_eq!(AppState::new(settings, store).page, page);
     }
 
     #[test]

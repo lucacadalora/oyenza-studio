@@ -579,6 +579,99 @@ impl StocksState {
     }
 }
 
+/// The Speedtest add-on's test, kept in memory only (a result is this run's;
+/// the next launch starts blank). Filled by `services::speedtest`, only
+/// while a test the person started is running.
+#[derive(Clone, Debug, Default)]
+pub struct SpeedtestState {
+    /// A test is under way.
+    pub running: bool,
+    /// Which part of it is running.
+    pub phase: crate::services::speedtest::Phase,
+    /// The running phase's speed so far (Mbps).
+    pub live_mbps: f64,
+    /// How far through the running phase (0..=1).
+    pub phase_frac: f32,
+    /// The ping/jitter the samples so far say (0 until the first lands).
+    pub live_ping_ms: f64,
+    pub live_jitter_ms: f64,
+    /// The live speed curve of this test's download and upload phases
+    /// (one point per report, ~4 a second), for the page's chart. Reset
+    /// when a test starts; the finished test's curves stay until then.
+    pub down_live: Vec<f32>,
+    pub up_live: Vec<f32>,
+    /// The last finished test.
+    pub outcome: Option<poni_core::speedtest::Outcome>,
+    /// Earlier finished tests this run, newest first (the page's "vs
+    /// last run" deltas). In memory only, like the outcome.
+    pub past: Vec<poni_core::speedtest::Outcome>,
+    /// Why the last test couldn't run, until one goes through.
+    pub error: Option<String>,
+}
+
+impl SpeedtestState {
+    pub fn apply(&mut self, ev: crate::services::speedtest::SpeedtestEvent, unix: i64) {
+        use crate::services::speedtest::{Phase, SpeedtestEvent};
+        match ev {
+            SpeedtestEvent::Started => {
+                self.running = true;
+                self.error = None;
+                self.live_mbps = 0.0;
+                self.phase_frac = 0.0;
+                self.live_ping_ms = 0.0;
+                self.live_jitter_ms = 0.0;
+                self.down_live.clear();
+                self.up_live.clear();
+            }
+            SpeedtestEvent::Phase { phase, live_mbps, frac, ping_ms, jitter_ms } => {
+                self.running = true;
+                self.phase = phase;
+                self.live_mbps = live_mbps;
+                self.phase_frac = frac;
+                if ping_ms > 0.0 {
+                    self.live_ping_ms = ping_ms;
+                    self.live_jitter_ms = jitter_ms;
+                }
+                match phase {
+                    Phase::Download => self.down_live.push(live_mbps as f32),
+                    Phase::Upload => self.up_live.push(live_mbps as f32),
+                    Phase::Ping => {}
+                }
+                // The chart holds the phase; samples beyond ~100 (26 s at
+                // 4/s) are the oldest, dropped from the front.
+                for curve in [&mut self.down_live, &mut self.up_live] {
+                    if curve.len() > 128 {
+                        curve.drain(..curve.len() - 128);
+                    }
+                }
+            }
+            SpeedtestEvent::Done(mut o) => {
+                self.running = false;
+                self.phase_frac = 1.0;
+                if o.at_unix == 0 {
+                    o.at_unix = unix;
+                }
+                if let Some(prev) = self.outcome.replace(o) {
+                    self.past.insert(0, prev);
+                    self.past.truncate(4);
+                }
+                self.error = None;
+            }
+            SpeedtestEvent::Failed(why) => {
+                self.running = false;
+                self.phase_frac = 0.0;
+                self.error = Some(why);
+            }
+            SpeedtestEvent::Cancelled => {
+                self.running = false;
+                self.phase_frac = 0.0;
+                self.down_live.clear();
+                self.up_live.clear();
+            }
+        }
+    }
+}
+
 /// The Prayer times add-on's live state.
 #[derive(Clone, Debug, Default)]
 pub struct PrayerState {
@@ -831,6 +924,8 @@ pub struct AppState {
     pub recorder: bool,
     /// The Stocks add-on's prices (its list: `store.stocks`).
     pub stocks: StocksState,
+    /// The Speedtest add-on's test (in memory only).
+    pub speedtest: SpeedtestState,
     /// The Downloads page's jobs (`poni_core::downloads`), in memory only.
     pub downloads: poni_core::downloads::Jobs,
     /// This app offers the Downloader: Windows outside the Microsoft Store
@@ -925,6 +1020,7 @@ impl AppState {
             script_hidden: None,
             recorder: false,
             stocks: StocksState::default(),
+            speedtest: SpeedtestState::default(),
             downloads: poni_core::downloads::Jobs::default(),
             downloader_offered: false,
             rec: RecView::default(),
@@ -954,6 +1050,7 @@ impl AppState {
             PageKind::System => !st.system_on(),
             PageKind::Health => !st.health_on(),
             PageKind::Stocks => !st.stocks_on(),
+            PageKind::Speedtest => !st.speed_on(),
             PageKind::Caffeine => !st.caffeine_on(),
             PageKind::Downloads => !st.downloader_on(),
             PageKind::Record => !st.record_on(),
@@ -1026,6 +1123,12 @@ impl AppState {
     /// for only while the page is on screen).
     pub fn stocks_on(&self) -> bool {
         self.addon(poni_core::addons::STOCKS.id) == AddonStatus::Ready
+    }
+
+    /// The Speedtest add-on is on: the Speedtest tab shows (a test runs
+    /// only while the person asks for one on its page).
+    pub fn speed_on(&self) -> bool {
+        self.addon(poni_core::addons::SPEEDTEST.id) == AddonStatus::Ready
     }
 
     /// The Caffeine add-on is on: the Caffeine tab shows, and the island

@@ -147,6 +147,15 @@ pub enum IeltsCmd {
     Retry,
 }
 
+/// The Speedtest page's buttons (the Speedtest add-on).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpeedtestCmd {
+    /// Go: run a test now.
+    Start,
+    /// Stop the test under way.
+    Cancel,
+}
+
 /// The Notes page's buttons (the Meeting notes add-on).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NotesCmd {
@@ -249,6 +258,8 @@ pub enum Command {
     Usage(UsageCmd),
     /// The Downloads page (`pages::downloads`).
     Download(DownloadCmd),
+    /// The Speedtest page (`pages::speedtest`).
+    Speedtest(SpeedtestCmd),
 }
 
 /// What the Downloads page asks for.
