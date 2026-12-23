@@ -191,6 +191,21 @@ pub const SYSTEM: Addon = Addon {
     pro: false,
 };
 
+/// Speedtest: the Speedtest page (`poni_core::speedtest`), ping, jitter and
+/// download/upload speeds against a test server, only while the person is
+/// looking at it and only when they press Go. Its code is in the app, so
+/// there is nothing to download. Off, there is no Speedtest tab and nothing
+/// runs: no asks, no test traffic.
+pub const SPEEDTEST: Addon = Addon {
+    id: "speedtest",
+    title: "Speedtest",
+    blurb: "Ping, jitter and download and upload speeds, on demand.",
+    mac_blurb: None,
+    tag: "",
+    files: &[],
+    pro: false,
+};
+
 /// Health: the Health page, today's steps against the goal and the week,
 /// which Oyenza on the phone sends once signed in (Apple Health or Health
 /// Connect). A tab for everyone up to 0.2.8; an add-on, off, in the versions
@@ -380,7 +395,7 @@ pub const MEETING_NOTES: Addon = Addon {
 };
 
 /// Every add-on, in the order the Add-ons page lists them.
-pub const ALL: [&Addon; 12] = [&PRAYER_TIMES, &JAPANESE_READINGS, &SCRIPT_READER, &SYSTEM, &HEALTH, &STOCKS, &CAFFEINE, &SCREEN_RECORDER, &AI_USAGE, &MEETING_NOTES, &IELTS, &DOWNLOADER];
+pub const ALL: [&Addon; 13] = [&PRAYER_TIMES, &JAPANESE_READINGS, &SCRIPT_READER, &SYSTEM, &SPEEDTEST, &HEALTH, &STOCKS, &CAFFEINE, &SCREEN_RECORDER, &AI_USAGE, &MEETING_NOTES, &IELTS, &DOWNLOADER];
 
 /// Add-ons taken down for now. Their code stays in the app, asleep: one
 /// isn't on the Add-ons page and never counts as switched on
@@ -648,7 +663,7 @@ mod tests {
     fn add_ons_are_listed_in_order_each_with_its_own_id() {
         // The Add-ons page's order: the free ones, then Studio Pro's.
         let ids: Vec<&str> = ALL.iter().map(|a| a.id).collect();
-        assert_eq!(ids, ["sholat", "ja", "script", "system", "health", "stocks", "caffeine", "recorder", "ai", "notes", "ielts", "downloader"]);
+        assert_eq!(ids, ["sholat", "ja", "script", "system", "speedtest", "health", "stocks", "caffeine", "recorder", "ai", "notes", "ielts", "downloader"]);
         for (i, a) in ALL.iter().enumerate() {
             // The key in settings.json and the folder's name.
             assert!(!a.id.is_empty() && a.id.bytes().all(|b| b.is_ascii_lowercase()), "{}", a.id);
