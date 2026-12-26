@@ -1,33 +1,33 @@
 {
   "repo": "lucacadalora/oyenza-studio",
-  "checked_at": "2026-12-26T10:39:56Z",
+  "checked_at": "2026-12-26T16:40:57Z",
   "since": "2026-10-24",
-  "downloads": 26229,
-  "github_count": 26572,
+  "downloads": 26243,
+  "github_count": 26586,
   "ci_count": 712,
-  "last_7_days": 341,
+  "last_7_days": 355,
   "latest": {
     "release": "v0.2.33",
-    "downloads": 2802
+    "downloads": 2816
   },
-  "stars": 203,
+  "stars": 204,
   "forks": 55,
   "watchers": 0,
   "releases": [
     {
       "release": "v0.2.33",
       "published": "2026-12-05T05:19:30Z",
-      "downloads": 2802,
-      "github_count": 2802,
+      "downloads": 2816,
+      "github_count": 2816,
       "ci_count": 0,
       "files": {
         "Oyen-Poni-Mac.dmg": 11,
-        "Oyen-Poni-Setup.exe": 47,
-        "Oyenza-Studio-0.2.33-mac.dmg": 281,
-        "Oyenza-Studio-0.2.33-portable.zip": 407,
+        "Oyen-Poni-Setup.exe": 49,
+        "Oyenza-Studio-0.2.33-mac.dmg": 282,
+        "Oyenza-Studio-0.2.33-portable.zip": 409,
         "Oyenza-Studio-Mac.dmg": 118,
-        "Oyenza-Studio-Setup-0.2.33.exe": 1529,
-        "Oyenza-Studio-Setup.exe": 409
+        "Oyenza-Studio-Setup-0.2.33.exe": 1534,
+        "Oyenza-Studio-Setup.exe": 413
       }
     },
     {
@@ -1090,7 +1090,7 @@
     },
     {
       "date": "2026-12-26",
-      "downloads": 29
+      "downloads": 43
     }
   ]
 }
