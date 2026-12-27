@@ -1,14 +1,14 @@
 {
   "repo": "lucacadalora/oyenza-studio",
-  "checked_at": "2026-12-27T14:51:41Z",
+  "checked_at": "2026-12-27T16:51:39Z",
   "since": "2026-10-24",
-  "downloads": 26281,
-  "github_count": 26624,
+  "downloads": 26288,
+  "github_count": 26631,
   "ci_count": 712,
-  "last_7_days": 346,
+  "last_7_days": 353,
   "latest": {
     "release": "v0.2.33",
-    "downloads": 2853
+    "downloads": 2857
   },
   "stars": 205,
   "forks": 55,
@@ -17,17 +17,17 @@
     {
       "release": "v0.2.33",
       "published": "2026-12-05T05:19:30Z",
-      "downloads": 2853,
-      "github_count": 2853,
+      "downloads": 2857,
+      "github_count": 2857,
       "ci_count": 0,
       "files": {
         "Oyen-Poni-Mac.dmg": 11,
         "Oyen-Poni-Setup.exe": 50,
         "Oyenza-Studio-0.2.33-mac.dmg": 285,
-        "Oyenza-Studio-0.2.33-portable.zip": 432,
+        "Oyenza-Studio-0.2.33-portable.zip": 433,
         "Oyenza-Studio-Mac.dmg": 120,
-        "Oyenza-Studio-Setup-0.2.33.exe": 1536,
-        "Oyenza-Studio-Setup.exe": 419
+        "Oyenza-Studio-Setup-0.2.33.exe": 1537,
+        "Oyenza-Studio-Setup.exe": 421
       }
     },
     {
@@ -617,15 +617,15 @@
     {
       "release": "v0.1.17",
       "published": "2026-10-24T18:27:12Z",
-      "downloads": 433,
-      "github_count": 433,
+      "downloads": 434,
+      "github_count": 434,
       "ci_count": 0,
       "files": {
         "Oyen-Poni-0.1.17-mac.dmg": 30,
         "Oyen-Poni-0.1.17-portable.zip": 51,
         "Oyen-Poni-Mac.dmg": 5,
         "Oyen-Poni-Setup-0.1.17.exe": 245,
-        "Oyen-Poni-Setup.exe": 102
+        "Oyen-Poni-Setup.exe": 103
       }
     },
     {
@@ -815,12 +815,12 @@
     {
       "release": "v0.1.1",
       "published": "2026-10-24T05:54:33Z",
-      "downloads": 344,
-      "github_count": 1056,
+      "downloads": 346,
+      "github_count": 1058,
       "ci_count": 712,
       "files": {
         "Poni-0.1.1-portable.zip": 2,
-        "Poni-Setup-0.1.1.exe": 342
+        "Poni-Setup-0.1.1.exe": 344
       }
     },
     {
@@ -1094,7 +1094,7 @@
     },
     {
       "date": "2026-12-27",
-      "downloads": 24
+      "downloads": 31
     }
   ]
 }
