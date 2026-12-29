@@ -1,11 +1,11 @@
 {
   "repo": "lucacadalora/oyenza-studio",
-  "checked_at": "2026-12-28T23:51:59Z",
+  "checked_at": "2026-12-29T01:04:57Z",
   "since": "2026-10-24",
   "downloads": 26358,
   "github_count": 26701,
   "ci_count": 712,
-  "last_7_days": 360,
+  "last_7_days": 308,
   "latest": {
     "release": "v0.2.33",
     "downloads": 2927
@@ -1099,6 +1099,10 @@
     {
       "date": "2026-12-28",
       "downloads": 61
+    },
+    {
+      "date": "2026-12-29",
+      "downloads": 0
     }
   ]
 }

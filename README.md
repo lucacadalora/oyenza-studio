@@ -2,7 +2,7 @@
 
 <h1 align="center">26,358 downloads</h1>
 
-<p align="center">of Oyenza Studio for Windows, from GitHub since 24 Oct 2026<br>Latest release, 0.2.33: <b>2,927</b> · Last 7 days: <b>360</b> · <b>206</b> stars on GitHub</p>
+<p align="center">of Oyenza Studio for Windows, from GitHub since 24 Oct 2026<br>Latest release, 0.2.33: <b>2,927</b> · Last 7 days: <b>308</b> · <b>206</b> stars on GitHub</p>
 
 <p align="center"><img src="downloads.svg" width="820" alt="Bar chart of downloads per release: 0.2.33 2,927, 0.2.32 1,180, 0.2.31 1,194, 0.2.30 3,409, 0.2.29 503, 0.2.28 573, 0.2.27 369, 0.2.26 2,093, 0.2.25 1,495, 0.2.24 689, 0.2.23 1,123, 45 older 10,803; and per day, for the last 30 days"></p>
 
@@ -72,7 +72,8 @@
 
 | Day | Downloads |
 | --- | --: |
-| Today | 61 |
+| Today | 0 |
+| 28 Dec 2026 | 61 |
 | 27 Dec 2026 | 40 |
 | 26 Dec 2026 | 57 |
 | 25 Dec 2026 | 39 |
@@ -101,7 +102,6 @@
 | 2 Dec 2026 | 91 |
 | 1 Dec 2026 | 33 |
 | 30 Nov 2026 | 30 |
-| 29 Nov 2026 | 60 |
 
 Every day since 24 Oct 2026: [downloads.csv](data/downloads.csv).
 
@@ -122,4 +122,4 @@ Every day since 24 Oct 2026: [downloads.csv](data/downloads.csv).
 
 </details>
 
-<sub>Updated 28 Dec 2026, 23:51 UTC by [Download stats](https://github.com/lucacadalora/oyenza-studio/actions/workflows/metrics.yml), every hour · Data: [downloads](data/downloads.csv), [CI downloads](data/ci-downloads.csv), [stars](data/repo.csv), [summary.json](summary.json)</sub>
+<sub>Updated 29 Dec 2026, 01:04 UTC by [Download stats](https://github.com/lucacadalora/oyenza-studio/actions/workflows/metrics.yml), every hour · Data: [downloads](data/downloads.csv), [CI downloads](data/ci-downloads.csv), [stars](data/repo.csv), [summary.json](summary.json)</sub>
