@@ -1,14 +1,14 @@
 {
   "repo": "lucacadalora/oyenza-studio",
-  "checked_at": "2027-01-01T09:51:26Z",
+  "checked_at": "2027-01-01T10:51:41Z",
   "since": "2026-10-24",
-  "downloads": 26555,
-  "github_count": 26898,
+  "downloads": 26559,
+  "github_count": 26902,
   "ci_count": 712,
-  "last_7_days": 355,
+  "last_7_days": 359,
   "latest": {
     "release": "v0.2.33",
-    "downloads": 3109
+    "downloads": 3110
   },
   "stars": 210,
   "forks": 57,
@@ -17,8 +17,8 @@
     {
       "release": "v0.2.33",
       "published": "2026-12-05T05:19:30Z",
-      "downloads": 3109,
-      "github_count": 3109,
+      "downloads": 3110,
+      "github_count": 3110,
       "ci_count": 0,
       "files": {
         "Oyen-Poni-Mac.dmg": 17,
@@ -27,7 +27,7 @@
         "Oyenza-Studio-0.2.33-portable.zip": 535,
         "Oyenza-Studio-Mac.dmg": 147,
         "Oyenza-Studio-Setup-0.2.33.exe": 1558,
-        "Oyenza-Studio-Setup.exe": 487
+        "Oyenza-Studio-Setup.exe": 488
       }
     },
     {
@@ -65,14 +65,14 @@
     {
       "release": "v0.2.30",
       "published": "2026-11-10T12:53:31Z",
-      "downloads": 3409,
-      "github_count": 3409,
+      "downloads": 3410,
+      "github_count": 3410,
       "ci_count": 0,
       "files": {
         "Oyen-Poni-Mac.dmg": 26,
         "Oyen-Poni-Setup.exe": 115,
         "Oyenza-Studio-0.2.30-mac.dmg": 240,
-        "Oyenza-Studio-0.2.30-portable.zip": 445,
+        "Oyenza-Studio-0.2.30-portable.zip": 446,
         "Oyenza-Studio-Mac.dmg": 227,
         "Oyenza-Studio-Setup-0.2.30.exe": 1472,
         "Oyenza-Studio-Setup.exe": 884
@@ -815,12 +815,12 @@
     {
       "release": "v0.1.1",
       "published": "2026-10-24T05:54:33Z",
-      "downloads": 359,
-      "github_count": 1071,
+      "downloads": 361,
+      "github_count": 1073,
       "ci_count": 712,
       "files": {
         "Poni-0.1.1-portable.zip": 2,
-        "Poni-Setup-0.1.1.exe": 357
+        "Poni-Setup-0.1.1.exe": 359
       }
     },
     {
@@ -1114,7 +1114,7 @@
     },
     {
       "date": "2027-01-01",
-      "downloads": 42
+      "downloads": 46
     }
   ]
 }
